@@ -11,3 +11,10 @@
 !/src/cp111/abfg_v6.hpp
 !/tests/
 !/tests/abfg_v6_smoke.cpp
+!/docs/WINDOWS_PLATFORM.md
+!/src/windows/
+!/src/windows/wgl_proc.hpp
+!/src/windows/shaders/
+!/src/windows/shaders/boot.vert.glsl
+!/src/windows/shaders/boot.frag.glsl
+!/tests/windows_boot_blit_smoke.cpp
