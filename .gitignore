@@ -1,0 +1,7 @@
+# Deliberate allowlist for the initial documentation-only repository.
+# Extend only for reviewed, project-owned sources. Never stage an entire game export.
+*
+!/.gitignore
+!/README.md
+!/docs/
+!/docs/STATUS.md
