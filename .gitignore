@@ -1,7 +1,13 @@
-# Deliberate allowlist for the initial documentation-only repository.
-# Extend only for reviewed, project-owned sources. Never stage an entire game export.
+# Allow only explicitly reviewed, project-owned source and documentation.
+# Never add full source archives, commercial game assets, saves or builds.
 *
 !/.gitignore
 !/README.md
 !/docs/
 !/docs/STATUS.md
+!/docs/ROADMAP.md
+!/src/
+!/src/cp111/
+!/src/cp111/abfg_v6.hpp
+!/tests/
+!/tests/abfg_v6_smoke.cpp
