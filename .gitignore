@@ -2,10 +2,14 @@
 # Never add full source archives, commercial game assets, saves or builds.
 *
 !/.gitignore
+!/.github/
+!/.github/FUNDING.yml
 !/README.md
 !/docs/
 !/docs/STATUS.md
 !/docs/ROADMAP.md
+!/docs/assets/
+!/docs/assets/gate-nx-banner.jpg
 !/src/
 !/src/cp111/
 !/src/cp111/abfg_v6.hpp
