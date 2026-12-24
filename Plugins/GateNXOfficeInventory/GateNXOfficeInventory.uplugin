@@ -3,7 +3,7 @@
   "Version": 1,
   "VersionName": "0.1",
   "FriendlyName": "Gate NX Office Inventory",
-  "Description": "Inventory, workbench, power and save/continue for the Office reconstruction.",
+  "Description": "Inventory, workbench, power and save/continue for the Office gameplay systems.",
   "Category": "Gameplay",
   "EnabledByDefault": true,
   "CanContainContent": false,

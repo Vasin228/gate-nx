@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Category": "Reconstruction",
-  "Description": "GATE NX: PC-first Unreal Engine 5.4.4 reconstruction of the training and office gameplay systems. Source only.",
+  "Category": "Game Port",
+  "Description": "GATE NX: unofficial Abiotic Factor port targeting Nintendo Switch (Horizon OS), built on Unreal Engine 5.4.4. In development.",
   "Plugins": [
     {
       "Name": "PythonScriptPlugin",
