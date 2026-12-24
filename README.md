@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/gate-nx-banner.jpg" alt="GATE-nx: неофициальный порт Abiotic Factor для Nintendo Switch" width="100%">
+</p>
+
 # GATE-nx
 
 [Русский](#русский) · [English](#english) · [P1 — af-index](P1.md) · [P2 — ARM64](P2.md)
