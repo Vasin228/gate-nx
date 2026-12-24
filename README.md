@@ -17,7 +17,7 @@
 | Этап | Результат |
 | --- | --- |
 | [P1 — индекс оригинального EXE/PDB](P1.md) | Два идентичных локальных прогона, 57/57 контрольных символов и 22/22 теста. |
-| [P2 — статическая ARM64-компиляция](P2.md) | В работе. 11 функций из оригинального EXE статически переведены в ARM64 и проверены на Switch на контролируемых тестовых буферах. Проверены и несколько механизмов ABI на синтетических примерах. Полный P2 не закрыт. |
+| [P2 — статическая ARM64-компиляция](P2.md) | В работе. 125 уникальных функций из оригинального EXE (13 игровых и 112 из других модулей) статически переведены в ARM64 и проверены на Switch на контролируемых тестовых данных. Нативное хранилище 564 областей глобальных данных прошло проверку. Проверены и несколько механизмов ABI на синтетических примерах. Полный P2 не закрыт. |
 | P3–P5 — платформа, память, хранилище, запуск движка, графика | Не проверены. |
 | P6–P8 — функциональность, стабильность, производительность | Предстоит. |
 
@@ -30,7 +30,7 @@
 The project targets offline static AMD64-to-AArch64 recompilation of the original game, a libnx platform layer and native deko3d rendering. It aims to retain original gameplay and content, not emulate or recreate the game. Stable 30 FPS is the performance goal, not a measured achievement.
 
 - [P1](P1.md): repeatable PE/PDB indexing and candidate discovery; 57/57 landmark checks, 22/22 tests.
-- [P2](P2.md): in progress. 11 functions derived from the original executable have been statically translated to ARM64 and tested on physical Switch hardware using controlled synthetic buffers. Separate synthetic ABI and instruction-mechanism tests also passed. The full P2 gate, including clean original Win64 execution equivalence, remains open.
+- [P2](P2.md): in progress. 125 distinct functions derived from the original executable (13 game-module functions and 112 from other modules) have been statically translated to ARM64 and tested on physical Switch hardware with controlled inputs. A native sparse store of 564 global data regions passed its checks. Separate synthetic ABI and instruction-mechanism tests also passed. The full P2 gate, including clean original Win64 execution equivalence, remains open.
 - Further work: scalable offline lifting, real call graph and control-flow coverage, platform services, storage and memory, the original engine boot, rendering, gameplay parity and on-device performance. No playable game build, original interactive menu or measured FPS has been established.
 
 The public source tree contains the initial tool baseline; later research prototypes are not yet included in this public commit. See the [dated development status](P2.md#development-status--2026-12-24).
