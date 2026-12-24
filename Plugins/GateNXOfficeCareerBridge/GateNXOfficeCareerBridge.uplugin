@@ -1,0 +1,28 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1",
+  "FriendlyName": "Gate NX Office Career Integration",
+  "Description": "Connects the career screen and vitals to a validated Office session.",
+  "Category": "Gameplay",
+  "EnabledByDefault": false,
+  "CanContainContent": false,
+  "Plugins": [
+    {
+      "Name": "GateNXCareer",
+      "Enabled": true
+    },
+    {
+      "Name": "GateNXOfficeInventory",
+      "Enabled": true
+    }
+  ],
+  "Modules": [
+    {
+      "Name": "GateNXOfficeCareerBridge",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "CreatedBy": "GATE NX"
+}

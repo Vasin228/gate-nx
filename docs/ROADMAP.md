@@ -1,24 +1,6 @@
-# План доработки
+# Планы / Roadmap
 
-[Обзор](../README.md) · [Текущий статус](STATUS.md)
-
-Доводим пролог и Office1. Другие карты в этот этап не входят. Сначала закрываем единый маршрут на Windows, затем повторяем его на физической Switch.
-
-## 1. Единый маршрут на Windows
-
-CP191 закрыл 14/14 целей пролога при масштабе рендера 50%, а CP196 отдельно подтвердил New Game, сохранение и холодный Continue для правила ночного питания. Следующая проверка должна связать эти части в одной актуальной сборке:
-
-- **Холодный запуск и меню.** Проверить студийные заставки, звук, загрузки, новый ввод после заставок и возврат из меню.
-- **Персонаж и настройки.** Пройти редактор и сохранение персонажа, проверить применение, сброс и повторную загрузку настроек. Из 202 строк подтверждены 32, а непроверенные или недоступные пункты пока отмечаем отдельно. Правила мира проверяем отдельно от общего меню настроек.
-- **Пролог и вход в Office1.** Пройти 14 целей через обычный ввод, проверить реплики, субтитры, переходы, пропуск и возврат из Replay Introduction. Затем начать отдельный New Game, сохранить игру и выполнить холодный Continue.
-
-## 2. Office1 и сверка картинки
-
-- Пройти список помещений, дверей и взаимодействий. У верстака уже подтверждён один маршрут от сборки до рецепта и Continue; это не полный инвентарь, не все рецепты и не весь офис.
-- Сравнить вход, стойку, ключевые комнаты и переходы с ПК-оригиналом в одинаковых ракурсах: освещение, тени, материалы, геометрия и анимация. Не считать один удачный кадр доказательством совпадения.
-- Довести ночную логику охраны в экспериментальных ветках. Проверить реальные переходы между днём и ночью отдельно от сравнений с заданным временем и не смешивать статус охраны с переключателем питания розеток.
-
-## 3. Повторить на Switch
-
-- Собрать актуальную версию и повторить маршрут на физической консоли в режиме Application. Отдельно проверить холодный старт, Continue, управление и возврат из сна.
-- Измерить время кадров в нескольких сценах, проверить звук и записать расхождения с Windows. Диагностический маршрут CP114 остаётся отдельной проверкой, а не доказательством работы свежих функций ПК на Switch.
+1. **Собрать код в Unreal / Build in Unreal.** Verify both native targets and run the matching engine automation on UE 5.4.4. Record receipts and exact failures; portable unit tests do not satisfy this gate.
+2. **Проверить существующие сцены на ПК / Validate existing scenes on PC.** Import privately supplied V_Intro and Office1 data, check component identity, floor/contact, collisions, and movement against those scenes. Exercise the prologue in PIE with ordinary input, including a real return to the menu; no new map is planned.
+3. **Пройти Office1 на ПК / Exercise Office1 end to end.** Choose a career, start in Office1, collect supplies, place and power the bench, craft/equip the backpack, save, exit and resume. Verify that inventory, vitals, world rules and interaction states survive. Publish only original, authorized evidence from the **UE** build.
+4. **Только потом Switch / Switch comes later.** After a repeatable PC run, evaluate rendering, memory and supported platform tooling. Neither an NRO nor target frame rate is promised.

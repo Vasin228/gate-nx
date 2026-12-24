@@ -1,0 +1,38 @@
+{
+  "FileVersion": 3,
+  "Category": "Reconstruction",
+  "Description": "GATE NX: PC-first Unreal Engine 5.4.4 reconstruction of the training and office gameplay systems. Source only.",
+  "Plugins": [
+    {
+      "Name": "PythonScriptPlugin",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "GateNXOfficeInventory",
+      "Enabled": true
+    },
+    {
+      "Name": "GateNXVIntroProgress",
+      "Enabled": true
+    },
+    {
+      "Name": "GateNXCareer",
+      "Enabled": true
+    },
+    {
+      "Name": "GateNXOfficeCareerBridge",
+      "Enabled": true
+    }
+  ],
+  "EngineAssociation": "5.4",
+  "Modules": [
+    {
+      "Name": "GateNXUE",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}

@@ -1,135 +1,27 @@
-<div align="center">
-
-<img src="docs/assets/gate-nx-banner.jpg" alt="GATE NX: Experimental Native Port of Abiotic Factor" width="100%" />
+<p align="center"><img src="docs/assets/gate-nx-banner.jpg" alt="GATE NX" width="100%"></p>
 
 # GATE NX
 
-**Experimental Custom Native C++ Runtime for *Abiotic Factor* — Windows PC & Nintendo Switch (`deko3d`)**
+[Русский](#русский) · [English](#english) · [Статус / Status](docs/STATUS.md) · [Проверка / Build](docs/BUILD.md) · [Планы / Roadmap](docs/ROADMAP.md)
 
-<p align="center">
-  <img src="https://img.shields.io/badge/PLATFORM-WINDOWS%20PC%20%7C%20SWITCH-0E7C86?style=for-the-badge&labelColor=06181E&logo=nintendo-switch&logoColor=43FFF6" height="28" alt="Windows PC and Nintendo Switch" />
-  <img src="https://img.shields.io/badge/RENDERER-OPENGL%204.6%20%7C%20DEKO3D-138A94?style=for-the-badge&labelColor=06181E&logo=nvidia&logoColor=43FFF6" height="28" alt="OpenGL and deko3d" />
-  <img src="https://img.shields.io/badge/LANG-C%2B%2B17%20%2F%20C%2B%2B20-4DB8A4?style=for-the-badge&labelColor=06181E&logo=cplusplus&logoColor=43FFF6" height="28" alt="C++17 / C++20" />
-  <img src="https://img.shields.io/badge/STATUS-EXPERIMENTAL-D99B26?style=for-the-badge&labelColor=06181E" height="28" alt="Experimental" />
-  <img src="https://img.shields.io/badge/BUILD-CP229%20(PC)-0B6E75?style=for-the-badge&labelColor=06181E" height="28" alt="Build CP229" />
-</p>
+## Русский
 
-<p align="center">
-  <a href="https://boosty.to/vasin228">
-    <img src="https://img.shields.io/badge/SUPPORT%20GATE%20NX-DONATE%20ON%20BOOSTY-D99B26?style=for-the-badge&labelColor=06181E&logo=boosty&logoColor=FFB928" height="34" alt="Support on Boosty" />
-  </a>
-</p>
+**GATE NX** — неофициальная реконструкция *Abiotic Factor* на **Unreal Engine 5.4.4**, сначала для ПК. Основной проект в этом репозитории теперь [`GateNXUE.uproject`](GateNXUE.uproject). Это собственная реализация механик, а не оригинальные исходники игры, не статическая рекомпиляция и не прежний самостоятельный рендерер.
 
-<p>
-  <a href="docs/STATUS.md">Status & Verification Bounds</a> ·
-  <a href="docs/ROADMAP.md">Roadmap</a> ·
-  <a href="docs/WINDOWS_PLATFORM.md">Windows Platform Code</a>
-</p>
+В исходниках есть логика обучения **V_Intro**, а для **Office1** — выбор карьеры, инвентарь, верстак, подключение питания, потребности и сохранение/продолжение. При отсутствии привязок к реальной сцене код не подменяет её тестовой картой. Самих уровней, текстур и реплик здесь нет.
 
-</div>
+**Что сейчас можно сделать:** из чистого клона проверить код без игровых файлов командой `python3 -B tests/public_suite.py` на Linux с Python 3.10+ и компилятором C++20. Эта команда не запускает Unreal. Готового билда для ПК или Switch, подтверждённого запуска в редакторе и замеров FPS для этой ветки пока нет. [Как собрать с UE 5.4.4 →](docs/BUILD.md)
 
----
+[Прежняя версия на собственном C++-рантайме и её скриншоты](https://github.com/Vasin228/gate-nx/tree/cecf3f2227f27e576bd94c58bb70db0e6d1190b0) остаются доступны по ссылке на исторический снимок. Они не показывают текущий UE-проект.
 
-> **⚠️ Experimental Project — No Warranty**  
-> **GATE NX is an early, experimental research project.** It is provided **"AS IS"**, with **no guarantees or warranties of any kind** — stability, completeness, save compatibility, performance, or visual parity are **not** guaranteed. Expect unfinished systems, rough edges, and breaking changes between checkpoints.
->
-> **Original game assets, copyrighted code, Unreal Engine files, models, textures, audio, and prebuilt binaries (`.exe` / `.nro`) are NOT included in this repository.** You must supply your own legally owned PC copy of *Abiotic Factor* to prepare local runtime data.
+## English
 
----
+**GATE NX** is an unofficial, PC-first *Abiotic Factor* reconstruction targeting **Unreal Engine 5.4.4**. Start at [`GateNXUE.uproject`](GateNXUE.uproject). This is project-authored gameplay code, not the original game's source, a static recompilation, or the older standalone renderer.
 
-## What Is GATE NX? (Not Static Recompilation)
+The source covers the **V_Intro** training sequence and **Office1** systems: career selection, inventory, workbench and power cable, vitals, and save/continue. Local scene bindings and lawfully obtained inputs are separate. Missing bindings are rejected, not replaced by a pretend game level.
 
-**No — this is NOT static binary recompilation, and NOT emulation.**
+**Try it:** run `python3 -B tests/public_suite.py` from the repository root on Linux with Python 3.10+ and a C++20 compiler. This verifies portable code, not Unreal itself. There is no verified playable build, editor run, Switch release, or FPS result for this branch. See [build instructions](docs/BUILD.md) and [verification scope](docs/STATUS.md).
 
-- **Not Unreal Engine:** The original developers' UE5 source code is not available.
-- **Not Static Recompilation:** We are not translating the original game's x86-64 executable instructions into C++.
-- **Not Wine / x86 Emulation:** Nothing runs through a Windows compatibility layer.
-- **What it actually is:** A **custom, from-scratch native C++ runtime** (`OpenGL 4.6` on Windows PC, `deko3d` on Nintendo Switch) that loads reconstructed scenes, geometry, and materials from the port's internal **`ABFG v6`** container and implements gameplay mechanics, physics, survival, UI, and progression natively.
+The [prior native runtime and its screenshots](https://github.com/Vasin228/gate-nx/tree/cecf3f2227f27e576bd94c58bb70db0e6d1190b0) are historical. The repository and project keep the name **GATE NX**; `GateNXUE` is the Unreal project's internal identifier.
 
----
-
-## Screenshots (Live Native Port)
-
-Captured directly from the native Windows x64 runtime (`CP218` live capture — latest `CP225`–`CP229` rounded-pill Settings, smooth Title vignette, and Character Creator tile grid are compiled and pending fresh captures):
-
-| `Office1` HUD & Workbench | Inventory & 3D Portrait |
-| :---: | :---: |
-| <img src="docs/assets/port-office-hud.png" alt="GATE NX Office1 HUD" width="100%" /> | <img src="docs/assets/port-inventory.png" alt="GATE NX Inventory" width="100%" /> |
-| **Settings — Gameplay** | **Settings — Controls** |
-| <img src="docs/assets/port-settings-gameplay.png" alt="GATE NX Settings Gameplay" width="100%" /> | <img src="docs/assets/port-settings-tabs.png" alt="GATE NX Settings Controls" width="100%" /> |
-
----
-
-## Join the Development!
-
-**Everyone is welcome to join and contribute!** Whether you write C++, work on `deko3d` / OpenGL shaders, reverse-engineer formats, refine UI layouts, or test builds and file clear bug reports — help push this port forward:
-
-1. **Fork** this repository to your GitHub account.
-2. Create a branch for your fix or feature.
-3. Submit a **Pull Request** or open an **Issue** with clear reproduction steps and logs.
-
----
-
-## Current Milestones
-
-| Target | Milestone | Summary |
-| --- | --- | --- |
-| **Windows PC (Active Focus)** | `CP229` | Unified authored UI across Title Menu (smooth 32-band vignette, drop-shadow glyphs, aligned terminal stack), 6-tab Settings (rounded ocean-teal/mint pills & checkmarks), Character Creator (3-col teal icon tile grid + `<` / `>` rotate chips + right-aligned look/voice panels), Sandbox Settings (`World Setup`), Career (Job / Traits / Review), `Office1` HUD & Inventory (3D portrait, widened backpack badge), Workbench Crafting, Journal, Dialogue, Build, Pause, Signal Lost, and `V_Intro` HUD. Headless geometry audit: **`22/22 PASS`** (`0` overflow, `0` out-of-bounds). |
-| **Windows PC Prologue** | `CP130`–`CP140` | All 14 `V_Intro` training objectives completed end-to-end; boot video playback (`768/768` frames) leading into interactive menu. |
-| **Nintendo Switch (Paused)** | `CP216` / `CP227` | Earlier `ABF-008` builds ran `Office1` on physical Switch hardware via `deko3d`; `CP216` native `.nro` builds cleanly with `13` DKSH shaders; `CP227` verified unified `ui210.{vert,frag}.dksh` Maxwell shaders via `uam`. Active work is currently focused on PC first. |
-
-### Still Missing
-
-- Full campaign progression beyond reconstructed `V_Intro` and `Office1` slices
-- Complete 1:1 visual parity and lighting comparison across all scenes
-- Full NPC dialogue/AI/animation parity and multiplayer
-- Syncing the latest `CP218`–`CP229` PC UI pipeline onto the Nintendo Switch `deko3d` build and verifying on hardware
-
----
-
-## What Is in This Repository
-
-To keep this repository clean of copyrighted assets, it uses a strict allow-list `.gitignore` and hosts **only reviewed, project-owned source code, screenshots of our own runtime, and documentation**:
-
-- [ABFG v6 format validator](src/cp111/abfg_v6.hpp) (`src/cp111/`) — internal geometry/material container used by the port (not the original game format)
-- [Windows platform helpers & boot blit shaders](docs/WINDOWS_PLATFORM.md) (`src/windows/`)
-- Asset-free smoke tests:
-  - [`tests/abfg_v6_smoke.cpp`](tests/abfg_v6_smoke.cpp)
-  - [`tests/windows_boot_blit_smoke.cpp`](tests/windows_boot_blit_smoke.cpp)
-- Project docs: [`docs/STATUS.md`](docs/STATUS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/WINDOWS_PLATFORM.md`](docs/WINDOWS_PLATFORM.md)
-
-The published files do **not** form a standalone playable build.
-
----
-
-## Running the Asset-Free Smoke Tests
-
-```bash
-# ABFG v6 validator smoke test (no game files required)
-g++ -std=c++20 -O2 -Isrc/cp111 tests/abfg_v6_smoke.cpp -o abfg_v6_smoke
-./abfg_v6_smoke
-
-# Windows WGL presentation smoke test (requires Windows + OpenGL)
-g++ -std=c++20 -O2 -Isrc/windows tests/windows_boot_blit_smoke.cpp -lopengl32 -lgdi32 -luser32 -o boot_smoke.exe
-./boot_smoke.exe
-```
-
----
-
-## Support & Community
-
-<p>
-  <a href="https://boosty.to/vasin228">
-    <img src="https://img.shields.io/badge/SUPPORT%20GATE%20NX-DONATE%20ON%20BOOSTY-D99B26?style=for-the-badge&labelColor=06181E&logo=boosty&logoColor=FFB928" height="32" alt="Support on Boosty" />
-  </a>
-</p>
-
-You can also help simply by starring the repo, reporting bugs in **Issues**, or submitting **Pull Requests**.
-
----
-
-## License & Disclaimer
-
-*Abiotic Factor* is a trademark of its respective owners / developers (Deep Field Games / Playstack). Nintendo Switch is a trademark of Nintendo. **GATE NX is an unofficial, independent, non-commercial experimental project** and is **not** affiliated with or endorsed by the developers of *Abiotic Factor* or Nintendo.
-
-No original game assets, decompiled game code, Unreal Engine code, extracted textures/audio/models, or compiled `.exe`/`.nro` binaries are distributed here.
+*Unofficial and not affiliated with the game’s developers, its publisher, Epic Games, or Nintendo. No game assets, original game binaries, or licensed engine/console SDK are distributed here.*

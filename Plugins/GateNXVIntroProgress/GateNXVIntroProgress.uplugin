@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "Version": 2,
+  "VersionName": "0.2",
+  "FriendlyName": "Gate NX V Intro Progress",
+  "Description": "Training progression, character and controller. A verified local level and bindings are required for play.",
+  "EnabledByDefault": true,
+  "CanContainContent": false,
+  "Modules": [
+    {
+      "Name": "GateNXVIntroProgress",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "CreatedBy": "GATE NX"
+}
