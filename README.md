@@ -17,8 +17,8 @@
 | Этап | Результат |
 | --- | --- |
 | [P1 — индекс оригинального EXE/PDB](P1.md) | Два идентичных локальных прогона, 57/57 контрольных символов и 22/22 теста. |
-| [P2 — статическая ARM64-компиляция](P2.md) | В работе. 130 уникальных функций из оригинального EXE (13 игровых и 117 из других модулей) статически переведены в ARM64 и проверены на Switch на контролируемых тестовых данных. Нативное хранилище 564 областей глобальных данных прошло проверку. Отдельно 10 466 машинных диапазонов игрового кода статически скомпилированы; 225 из них прошли проверку состояния на Switch. Это не готовые вызываемые функции. Полный P2 не закрыт. |
-| P3 — платформенный слой | Частично: нативный таймер активной сессии и ограниченный data-only allocator прошли тесты на Switch. Полная совместимость пока не доказана. |
+| [P2 — статическая ARM64-компиляция](P2.md) | В работе. 131 уникальная функция из оригинального EXE (13 игровых и 118 из других модулей) статически переведены в ARM64 и проверены на Switch на контролируемых тестовых данных. Нативное хранилище 564 областей глобальных данных прошло проверку. Отдельно 10 466 машинных диапазонов игрового кода статически скомпилированы; 225 из них прошли проверку состояния на Switch. Дополнительно 955 диапазонов mapped-memory статически скомпилированы (40/40 выборочных проверок на Switch — PASS), 326 кластеров связаны в ARM64 ELF. Это не готовые вызываемые функции и не запуск игры. Полный P2 не закрыт. |
+| P3 — платформенный слой | Частично: нативный таймер, ограниченный data-only allocator, SRW EndRead и синхронное/асинхронное чтение прошли тесты на Switch. Полная совместимость пока не доказана. |
 | P4–P5 — запуск оригинального движка и графика | Не проверены. |
 | P6–P8 — функциональность, стабильность, производительность | Предстоит. |
 
@@ -31,9 +31,9 @@
 The project targets offline static AMD64-to-AArch64 recompilation of the original game, a libnx platform layer and native deko3d rendering. It aims to retain original gameplay and content, not emulate or recreate the game. Stable 30 FPS is the performance goal, not a measured achievement.
 
 - [P1](P1.md): repeatable PE/PDB indexing and candidate discovery; 57/57 landmark checks, 22/22 tests.
-- [P2](P2.md): in progress. 130 distinct functions derived from the original executable (13 game-module functions and 117 from other modules) have been statically translated to ARM64 and tested on physical Switch hardware with controlled inputs. A native sparse store of 564 global data regions passed its checks. Separately, 10,466 game-code machine ranges were compiled offline; 225 passed controlled state/exit tests on Switch. These ranges are not complete callable game functions. The full P2 gate, including clean original Win64 execution equivalence, remains open.
-- P3: native active-session timing and restricted data-only allocation tests passed on Switch; full platform compatibility is not established.
-- Further work: real call graph and control-flow coverage, async storage services, the original engine boot, rendering, gameplay parity and on-device performance. No playable game build, original interactive menu or measured FPS has been established.
+- [P2](P2.md): in progress. 131 distinct functions derived from the original executable (13 game-module functions and 118 from other modules) have been statically translated to ARM64 and tested on physical Switch hardware with controlled inputs. A native sparse store of 564 global data regions passed its checks. Separately, 10,466 game-code machine ranges were compiled offline; 225 passed controlled state/exit tests on Switch. Additionally, 955 mapped-memory ranges were compiled offline (40/40 representative ranges passed on Switch) and 326 clusters were statically linked in an ARM64 ELF. These ranges and clusters are not complete callable game functions. The full P2 gate, including clean original Win64 execution equivalence, remains open.
+- P3: native active-session timing, restricted data-only allocation, SRW EndRead and synchronous/asynchronous read fixtures passed on Switch; full platform compatibility is not established.
+- Further work: real call graph and control-flow coverage, complete loader and event/thread services, the original engine boot, rendering, gameplay parity and on-device performance. No playable game build, original interactive menu or measured FPS has been established.
 
 The public source tree contains the initial tool baseline; later research prototypes are not yet included in this public commit. See the [dated development status](P2.md#development-status--2026-12-24).
 
