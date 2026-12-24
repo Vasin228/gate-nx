@@ -17,11 +17,11 @@
 | Этап | Результат |
 | --- | --- |
 | [P1 — индекс оригинального EXE/PDB](P1.md) | Два идентичных локальных прогона, 57/57 контрольных символов и 22/22 теста. |
-| [P2 — статическая ARM64-компиляция](P2.md) | Первый объект AArch64 сгенерирован из одной оригинальной функции; 13/13 тестов, без запуска на консоли. |
+| [P2 — статическая ARM64-компиляция](P2.md) | В работе. 11 функций из оригинального EXE статически переведены в ARM64 и проверены на Switch на контролируемых тестовых буферах. Проверены и несколько механизмов ABI на синтетических примерах. Полный P2 не закрыт. |
 | P3–P5 — платформа, память, хранилище, запуск движка, графика | Не проверены. |
 | P6–P8 — функциональность, стабильность, производительность | Предстоит. |
 
-Исходники инструментов находятся в `tools/`, инструкции и ограничения — в документах P1 и P2. Игровые файлы, PDB, производные отчёты и сгенерированные объекты остаются у владельца игры локально; этот репозиторий не содержит игрового кода или ресурсов.
+Подробнее: [подтверждённые аппаратные проверки и границы результата](P2.md#development-status--2026-12-24). В `tools/` находится опубликованный базовый инструментарий; последующие исследовательские прототипы ещё не включены в этот публичный коммит. Игровой билд, оригинальное меню и FPS пока не подтверждены. Игровые файлы, PDB, производные отчёты и сгенерированные объекты остаются у владельца игры локально; этот репозиторий не содержит игрового кода или ресурсов.
 
 ## English
 
@@ -30,8 +30,10 @@
 The project targets offline static AMD64-to-AArch64 recompilation of the original game, a libnx platform layer and native deko3d rendering. It aims to retain original gameplay and content, not emulate or recreate the game. Stable 30 FPS is the performance goal, not a measured achievement.
 
 - [P1](P1.md): repeatable PE/PDB indexing and candidate discovery; 57/57 landmark checks, 22/22 tests.
-- [P2](P2.md): the first original function was statically compiled to an AArch64 object, with 13/13 tool tests. Runtime equivalence, an NRO and Switch execution are not yet established.
-- Further work: native ABI and platform services, storage and memory, the original engine boot, rendering, gameplay parity and on-device performance.
+- [P2](P2.md): in progress. 11 functions derived from the original executable have been statically translated to ARM64 and tested on physical Switch hardware using controlled synthetic buffers. Separate synthetic ABI and instruction-mechanism tests also passed. The full P2 gate, including clean original Win64 execution equivalence, remains open.
+- Further work: scalable offline lifting, real call graph and control-flow coverage, platform services, storage and memory, the original engine boot, rendering, gameplay parity and on-device performance. No playable game build, original interactive menu or measured FPS has been established.
+
+The public source tree contains the initial tool baseline; later research prototypes are not yet included in this public commit. See the [dated development status](P2.md#development-status--2026-12-24).
 
 Only project-authored tools, tests and documentation are distributed. Users must supply their own lawfully obtained matching game files locally. No game executable, original game code or assets, generated objects, or proprietary SDK components are included.
 
