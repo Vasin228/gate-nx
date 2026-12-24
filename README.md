@@ -2,26 +2,38 @@
 
 # GATE NX
 
-[Русский](#русский) · [English](#english) · [Статус / Status](docs/STATUS.md) · [Проверка / Build](docs/BUILD.md) · [Планы / Roadmap](docs/ROADMAP.md)
+[Русский](#русский) · [English](#english) · [Статус / Status](docs/STATUS.md) · [Сборка / Build](docs/BUILD.md) · [Планы / Roadmap](docs/ROADMAP.md)
 
 ## Русский
 
-**GATE NX** — неофициальная реконструкция *Abiotic Factor* на **Unreal Engine 5.4.4**, сначала для ПК. Основной проект в этом репозитории теперь [`GateNXUE.uproject`](GateNXUE.uproject). Это собственная реализация механик, а не оригинальные исходники игры, не статическая рекомпиляция и не прежний самостоятельный рендерер.
+**GATE NX — неофициальный порт Abiotic Factor на Nintendo Switch (Horizon OS).**
 
-В исходниках есть логика обучения **V_Intro**, а для **Office1** — выбор карьеры, инвентарь, верстак, подключение питания, потребности и сохранение/продолжение. При отсутствии привязок к реальной сцене код не подменяет её тестовой картой. Самих уровней, текстур и реплик здесь нет.
+Цель проекта — запуск игры непосредственно на Nintendo Switch, с адаптацией игрового процесса, управления, графики и использования памяти под консоль. В основе текущего проекта — Unreal Engine 5.4.4. ПК используется для разработки, отладки и проверки игрового кода, а не как целевая платформа порта.
 
-**Что сейчас можно сделать:** из чистого клона проверить код без игровых файлов командой `python3 -B tests/public_suite.py` на Linux с Python 3.10+ и компилятором C++20. Эта команда не запускает Unreal. Готового билда для ПК или Switch, подтверждённого запуска в редакторе и замеров FPS для этой ветки пока нет. [Как собрать с UE 5.4.4 →](docs/BUILD.md)
+### Текущий статус
 
-[Прежняя версия на собственном C++-рантайме и её скриншоты](https://github.com/Vasin228/gate-nx/tree/cecf3f2227f27e576bd94c58bb70db0e6d1190b0) остаются доступны по ссылке на исторический снимок. Они не показывают текущий UE-проект.
+Порт находится в разработке. В исходниках уже есть логика пролога V_Intro и систем Office1: выбор карьеры, инвентарь, верстак, подключение питания, потребности и сохранение/продолжение. Запуск на Switch и производительность ещё не подтверждены.
+
+- [Статус подсистем](docs/STATUS.md)
+- [Сборка и тестирование](docs/BUILD.md)
+- [Планы разработки](docs/ROADMAP.md)
+
+Основной проект: [GateNXUE.uproject](GateNXUE.uproject). Прежняя реализация сохранена в [legacy-native-runtime](https://github.com/Vasin228/gate-nx/tree/legacy-native-runtime).
 
 ## English
 
-**GATE NX** is an unofficial, PC-first *Abiotic Factor* reconstruction targeting **Unreal Engine 5.4.4**. Start at [`GateNXUE.uproject`](GateNXUE.uproject). This is project-authored gameplay code, not the original game's source, a static recompilation, or the older standalone renderer.
+**GATE NX is an unofficial Nintendo Switch (Horizon OS) port of Abiotic Factor.**
 
-The source covers the **V_Intro** training sequence and **Office1** systems: career selection, inventory, workbench and power cable, vitals, and save/continue. Local scene bindings and lawfully obtained inputs are separate. Missing bindings are rejected, not replaced by a pretend game level.
+The goal is to run the game directly on Nintendo Switch, adapting gameplay, controls, rendering and memory usage for the console. The current project uses Unreal Engine 5.4.4. PC is used as a development, debugging and verification environment, not as the target platform of the port.
 
-**Try it:** run `python3 -B tests/public_suite.py` from the repository root on Linux with Python 3.10+ and a C++20 compiler. This verifies portable code, not Unreal itself. There is no verified playable build, editor run, Switch release, or FPS result for this branch. See [build instructions](docs/BUILD.md) and [verification scope](docs/STATUS.md).
+### Current status
 
-The [prior native runtime and its screenshots](https://github.com/Vasin228/gate-nx/tree/cecf3f2227f27e576bd94c58bb70db0e6d1190b0) are historical. The repository and project keep the name **GATE NX**; `GateNXUE` is the Unreal project's internal identifier.
+The port is in development. Source code already covers V_Intro progression and Office1 systems: career selection, inventory, workbench, power connections, vitals, and save/continue. An actual Switch run and performance have not yet been verified.
 
-*Unofficial and not affiliated with the game’s developers, its publisher, Epic Games, or Nintendo. No game assets, original game binaries, or licensed engine/console SDK are distributed here.*
+- [Subsystem status](docs/STATUS.md)
+- [Build and testing](docs/BUILD.md)
+- [Development roadmap](docs/ROADMAP.md)
+
+Main project: [GateNXUE.uproject](GateNXUE.uproject). The previous implementation is preserved in [legacy-native-runtime](https://github.com/Vasin228/gate-nx/tree/legacy-native-runtime).
+
+*Unofficial and not affiliated with the game’s developers, its publisher, Epic Games, or Nintendo. Original game assets, binaries, and licensed engine or console SDK files are not distributed here.*

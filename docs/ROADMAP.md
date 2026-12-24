@@ -1,6 +1,14 @@
 # Планы / Roadmap
 
-1. **Собрать код в Unreal / Build in Unreal.** Verify both native targets and run the matching engine automation on UE 5.4.4. Record receipts and exact failures; portable unit tests do not satisfy this gate.
-2. **Проверить существующие сцены на ПК / Validate existing scenes on PC.** Import privately supplied V_Intro and Office1 data, check component identity, floor/contact, collisions, and movement against those scenes. Exercise the prologue in PIE with ordinary input, including a real return to the menu; no new map is planned.
-3. **Пройти Office1 на ПК / Exercise Office1 end to end.** Choose a career, start in Office1, collect supplies, place and power the bench, craft/equip the backpack, save, exit and resume. Verify that inventory, vitals, world rules and interaction states survive. Publish only original, authorized evidence from the **UE** build.
-4. **Только потом Switch / Switch comes later.** After a repeatable PC run, evaluate rendering, memory and supported platform tooling. Neither an NRO nor target frame rate is promised.
+**Цель / Goal:** запуск Abiotic Factor на Nintendo Switch (Horizon OS). Nintendo Switch is the target platform throughout development.
+
+| Направление / Track | Ближайшие задачи / Milestones |
+| --- | --- |
+| Сборка порта / Port build | Проверить сборку UE 5.4.4 и автоматические тесты на компьютере разработчика; определить поддерживаемый инструментарий, ARM64-сборку и упаковку для Switch. |
+| Игровые сцены / Gameplay | Интегрировать существующие V_Intro и Office1 из локально доступных материалов. Проверить столкновения, движение, пролог, меню и взаимодействия без добавления новых карт. |
+| Управление / Controls | Адаптировать игровой ввод, навигацию по меню и инвентарь для контроллеров Switch. |
+| Графика и память / Rendering and memory | Проверить совместимость рендеринга, ограничения памяти, загрузку ресурсов и качество графики на целевой консоли. |
+| Проверка игровых систем / Gameplay verification | Проверить карьеру, инвентарь, питание верстака, крафт, потребности, сохранение и продолжение. Компьютер служит средой отладки. |
+| Проверка на Nintendo Switch / On-device validation | Получить запускаемую сборку на консоли; проверять ввод, стабильность, использование памяти и производительность на реальном устройстве. |
+
+Neither a working Switch build nor a target frame rate is claimed until verified on hardware. PC source tests are development checks, not console acceptance.

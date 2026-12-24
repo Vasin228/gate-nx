@@ -1,4 +1,6 @@
-# Статус / Verification status
+# Статус порта / Port status
+
+**Цель / Target:** Nintendo Switch (Horizon OS). UE 5.4.4 — текущая основа проекта; тесты на ПК относятся только к разработке порта. Switch is the release target, and host tests do not establish console compatibility.
 
 | Система / Area | Что есть в исходниках / Source scope |
 | --- | --- |
@@ -10,7 +12,7 @@
 
 **Проверено в публичной копии.** Тесты исходников и переносимого C++20-кода без файлов игры: рюкзак, крафт, потребности, холодное чтение слота, выбранная карьера, защита от битых записей, отказ без локальных привязок. Прогон публичной копии: 23 теста обвязки, 125 528 проверок инвентаря, 5 690 верстака, 4 794 потребностей/сохранения и 362 совмещённые проверки публичного профиля. Эти числа относятся к тестовым утверждениям на подготовленных входах, не к числу игровых сцен. Это не прохождение уровня.
 
-**Not verified here.** No Unreal Header Tool or Unreal Build Tool compilation, editor import, PIE session, packaged Win64 build, continuous real-level playthrough, Switch run, or frame-rate measurement. Source hooks are not proof those layers work in the engine. A green host suite is not a game build.
+**Switch status:** no verified console build, on-device launch, or FPS measurement yet. Switch-specific packaging, rendering, memory behaviour and controller adaptation remain to be validated. On the development host, UHT/UBT compilation, editor import, PIE and continuous real-level gameplay have not yet been verified either. A green host suite is not a game build.
 
 **Почему в клоне нет карты.** Публичная копия не включает исходные ресурсы игры, привязки координат/компонентов, реплики, экспорт каталога, личные сохранения и собранные бинарники. Для интеграции необходимы свои легально доступные материалы; сборка модулей сама по себе уровень не создаёт.
 

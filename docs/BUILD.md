@@ -1,4 +1,6 @@
-# Проверка и сборка / Build and verify
+# Сборка и проверка порта / Port build and verification
+
+**Целевая платформа / Target platform:** Nintendo Switch (Horizon OS). Linux и Win64 — среды разработки и проверок, приведённые ниже команды не собирают Switch-релиз. A working console build pipeline and on-device launch are not yet verified.
 
 ## Без движка / Without Unreal
 
@@ -22,7 +24,7 @@ python3 -B tools/ue54_accept.py --engine /opt/UnrealEngine-5.4.4 --run --output 
 
 The runner validates `Engine/Build/Build.version`, stages only allowed public source, invokes UBT for `GateNXUEEditor Linux Development` and `GateNXUE Linux Development`, then starts headless engine automation with sound and rendering disabled. It requires fresh matching target receipts and a complete named automation report. A missing engine, missing report or wrong engine version is a rejection, not a pass. Output artifacts/logs stay in the new output directory. It does not stage local content or private profile fragments.
 
-## Win64 PC
+## Win64: среда разработки / Development host
 
 На отдельно подготовленной машине с **UE 5.4.4** и подходящим C++-тулчейном откройте `GateNXUE.uproject` либо используйте пример ниже в PowerShell. Переменная `UE54_ROOT` должна указывать на уже установленный движок 5.4.4. Не запускайте на машине, для которой политика хранения не допускает системные кеши редактора/SDK. Скрипт Linux не устанавливает движок и не предназначен для Windows или WSL.
 
