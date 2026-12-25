@@ -32,7 +32,7 @@ else
     fi
 fi
 
-for module in input audio save app perf; do
+for module in input audio save app perf parts; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
@@ -42,6 +42,9 @@ for module in input audio save app perf; do
                 "$src/gx_app.c" "$src/qa_app.c" \
                 "$root/input/gx_input.c" "$root/audio/gx_audio.c" \
                 "$root/save/gx_save.c" -o "$exe"
+        elif [ "$module" = parts ]; then
+            "$cc" -std=c11 -Wall -Wextra -Werror -pthread "$@" \
+                "$src/gx_parts.c" "$src/qa_parts.c" -o "$exe"
         else
             "$cc" -std=c11 -Wall -Wextra -Werror "$@" \
                 "$src/gx_$module.c" "$src/qa_$module.c" -o "$exe"
@@ -62,6 +65,7 @@ for module in input audio save app perf; do
         save) lib="$out/libgx_save_own.a" ;;
         app) lib="$out/libgx_app_lifecycle.a" ;;
         perf) lib="$out/libgx_perf_telemetry.a" ;;
+        parts) lib="$out/libgx_parts_readonly.a" ;;
     esac
     "$ar" rcsD "$lib" "$out/gx_$module.o" "$out/gx_${module}_nx.o"
     elf="$out/$module-link-only.elf"
