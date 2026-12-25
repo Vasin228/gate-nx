@@ -47,3 +47,13 @@ case. The tests use invented data, fake provider calls, invented telemetry
 ticks and logical resource costs. No game code/assets, actual file-provider
 access, real playback, GPU frames, console interactions, or FPS
 measurements are involved.
+
+## Diagnostic NRO hardware result
+
+A separately packaged diagnostic NRO using the same two synthetic fixtures
+was run on a physical Nintendo Switch on 2026-12-25. The project owner
+reported `COMBINED PASS` and both fixture return values were zero. This
+verifies the synthetic portable-code path on hardware, not the native
+file/audio adapters, game loading, graphics or performance. The optional
+checker documented above remains link-only in its native mode; this test
+does not distribute the NRO or any game materials.

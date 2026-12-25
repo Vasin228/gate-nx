@@ -23,12 +23,12 @@ GATE-nx — исследовательский проект неофициаль
 - [Бюджет ресурсов](platform/budget/) — логическое планирование размера текстур и буферов.
 - [Журнал тестов](platform/diag_journal/) — ограниченная история событий и сводный отчёт.
 - [Диспетчер потоков](platform/dispatch/) — синхронизация запросов между рабочим потоком и владельцем данных.
-- [Интеграционный тест чтения и диспетчера](platform/dispatch/qa_parts_dispatch.c) — проверка составного чтения и очереди запросов на синтетических данных, без реальных файлов, игры или устройства.
+- [Интеграционный тест чтения и диспетчера](platform/dispatch/qa_parts_dispatch.c) — проверка составного чтения и очереди запросов на синтетических данных, без реальных файлов или игры.
 - [Сводный тест](platform/smoke/) — интеграционная проверка собственных платформенных модулей на синтетических данных.
-- [Объединённая проверка](platform/combined/) — опциональный запуск двух синтетических интеграционных тестов в одном процессе; ARM64 только линковка.
+- [Объединённая проверка](platform/combined/) — опциональный запуск двух синтетических интеграционных тестов в одном процессе.
 - [Сборка и тестирование](platform/BUILD.md) — команды для хостовых тестов и нативной линковки.
 
-Модули проверены на искусственных данных и собраны под ARM64. На Nintendo Switch они пока не запускались. Совместимость с игровыми сохранениями и производительность не подтверждены.
+Модули проверены на искусственных данных и собраны под ARM64. Отдельный диагностический NRO с объединёнными синтетическими проверками прошёл запуск на Nintendo Switch (`COMBINED PASS`, результат подтверждён владельцем проекта). Реальные игровые файлы, нативные устройства ввода/вывода, запуск игры, совместимость сохранений и FPS пока не подтверждены.
 
 Исходные материалы проекта: [P1](P1.md), [P2](P2.md).
 
@@ -49,12 +49,12 @@ The project targets native ARM64 code, a libnx platform layer, and deko3d graphi
 - [Resource budget](platform/budget/) — logical size planning for textures and buffers.
 - [Test journal](platform/diag_journal/) — bounded event history and summary reporting.
 - [Thread dispatcher](platform/dispatch/) — bounded requests between a worker and data owner.
-- [Parts and dispatcher integration test](platform/dispatch/qa_parts_dispatch.c) — multipart reads and queued requests tested with synthetic data, without real files, the game or a device.
+- [Parts and dispatcher integration test](platform/dispatch/qa_parts_dispatch.c) — multipart reads and queued requests tested with synthetic data, without real files or game assets.
 - [Consolidated smoke test](platform/smoke/) — integration checks of project-authored platform modules with synthetic data.
-- [Combined integration check](platform/combined/) — optional single-process run of both synthetic integration tests; ARM64 link-only.
+- [Combined integration check](platform/combined/) — optional single-process run of both synthetic integration tests.
 - [Build and test](platform/BUILD.md) — host test and native link instructions.
 
-These modules have been tested with synthetic inputs and built for ARM64, but have not been run on Switch. Game save compatibility and performance remain unverified.
+The modules have been tested with synthetic inputs and built for ARM64. A separate diagnostic NRO containing the combined synthetic checks passed on a physical Switch (`COMBINED PASS`, reported by the project owner). Real game files, native I/O behavior, game boot, save compatibility and FPS remain unverified.
 
 Project documentation: [P1](P1.md), [P2](P2.md).
 
