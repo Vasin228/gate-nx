@@ -21,6 +21,7 @@ GATE-nx — исследовательский проект неофициаль
 - [Телеметрия](platform/perf/) — измерение длительности этапов и опциональные показатели памяти самого приложения.
 - [Файловый ввод](platform/parts/) — собственный провайдер чтения составных файлов без записи.
 - [Бюджет ресурсов](platform/budget/) — логическое планирование размера текстур и буферов.
+- [Журнал тестов](platform/diag_journal/) — ограниченная история событий и сводный отчёт.
 - [Сборка и тестирование](platform/BUILD.md) — команды для хостовых тестов и нативной линковки.
 
 Модули проверены на искусственных данных и собраны под ARM64. На Nintendo Switch они пока не запускались. Совместимость с игровыми сохранениями и производительность не подтверждены.
@@ -42,6 +43,7 @@ The project targets native ARM64 code, a libnx platform layer, and deko3d graphi
 - [Telemetry](platform/perf/) — optional elapsed-span telemetry and self-memory counters.
 - [Read-only file input](platform/parts/) — project-authored provider for reading multipart files.
 - [Resource budget](platform/budget/) — logical size planning for textures and buffers.
+- [Test journal](platform/diag_journal/) — bounded event history and summary reporting.
 - [Build and test](platform/BUILD.md) — host test and native link instructions.
 
 These modules have been tested with synthetic inputs and built for ARM64, but have not been run on Switch. Game save compatibility and performance remain unverified.
