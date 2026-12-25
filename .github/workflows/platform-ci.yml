@@ -1,0 +1,37 @@
+name: Platform checks
+
+'on':
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host and sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CC: gcc-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check compiler and script syntax
+        run: |
+          "$CC" --version
+          sh -n platform/check.sh
+
+      - name: Host fixtures
+        run: sh platform/check.sh host
+
+      - name: ASan and UBSan fixtures
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: sh platform/check.sh sanitize
