@@ -1,0 +1,64 @@
+#!/bin/sh
+# Run from any directory. Builds only the two project-authored adapter fixtures.
+set -eu
+mode=${1:-host}
+case "$mode" in
+    host|sanitize|link) ;;
+    *) printf 'usage: sh platform/check.sh {host|sanitize|link}\n' >&2; exit 2 ;;
+esac
+root=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
+out=${OUT_DIR:-"$root/../build/platform-$mode"}
+mkdir -p "$(dirname "$out")"
+# Do not mix outputs from different compilers or reuse a previous result.
+if ! mkdir "$out"; then
+    printf 'Choose a new OUT_DIR for this run: %s\n' "$out" >&2
+    exit 1
+fi
+
+if [ "$mode" = link ]; then
+    : "${DEVKITPRO:?set DEVKITPRO to a devkitPro installation containing libnx}"
+    nx="$DEVKITPRO/libnx"
+    bin="${DEVKITA64:-"$DEVKITPRO/devkitA64"}/bin"
+    cc="$bin/aarch64-none-elf-gcc"
+    ar="$bin/aarch64-none-elf-ar"
+    nm="$bin/aarch64-none-elf-nm"
+    set -- -march=armv8-a -mtune=cortex-a57 -mno-outline-atomics -mtp=soft -fPIE
+else
+    cc=${CC:-cc}
+    if [ "$mode" = sanitize ]; then
+        set -- -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+    else
+        set -- -O2
+    fi
+fi
+
+for module in input audio; do
+    src="$root/$module"
+    if [ "$mode" != link ]; then
+        exe="$out/qa_$module"
+        "$cc" -std=c11 -Wall -Wextra -Werror "$@" \
+            "$src/gx_$module.c" "$src/qa_$module.c" -o "$exe"
+        "$exe"
+        continue
+    fi
+
+    for stem in "gx_$module" "gx_${module}_nx" "qa_${module}_native"; do
+        "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+            -fdata-sections -D__SWITCH__ "-I$nx/include" \
+            -c "$src/$stem.c" -o "$out/$stem.o"
+    done
+    case "$module" in
+        input) lib="$out/libgx_input_hid.a" ;;
+        audio) lib="$out/libgx_audio_audout.a" ;;
+    esac
+    "$ar" rcsD "$lib" "$out/gx_$module.o" "$out/gx_${module}_nx.o"
+    elf="$out/$module-link-only.elf"
+    "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+        "$out/qa_${module}_native.o" "$lib" "-L$nx/lib" -lnx -o "$elf"
+    unresolved=$("$nm" -u "$elf")
+    if [ -n "$unresolved" ]; then
+        printf '%s: unexpected undefined symbols:\n%s\n' "$module" "$unresolved" >&2
+        exit 1
+    fi
+    printf '%s: native link passed (not executed)\n' "$module"
+done

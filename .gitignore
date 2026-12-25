@@ -13,4 +13,6 @@ __pycache__/
 *.pak
 *.ucas
 *.utoc
-
+/build/
+*.a
+*.elf
