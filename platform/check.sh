@@ -32,7 +32,7 @@ else
     fi
 fi
 
-for module in input audio save app perf parts; do
+for module in input audio save app perf parts budget; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
@@ -50,6 +50,26 @@ for module in input audio save app perf parts; do
                 "$src/gx_$module.c" "$src/qa_$module.c" -o "$exe"
         fi
         "$exe"
+        continue
+    fi
+
+    # Pure budget core: no native provider or private freestanding helper.
+    if [ "$module" = budget ]; then
+        for stem in gx_budget qa_budget; do
+            "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+                -fdata-sections -c "$src/$stem.c" -o "$out/$stem.o"
+        done
+        lib="$out/libgx_budget.a"
+        "$ar" rcsD "$lib" "$out/gx_budget.o"
+        elf="$out/budget-link-only.elf"
+        "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+            "$out/qa_budget.o" "$lib" "-L$nx/lib" -lnx -o "$elf"
+        unresolved=$("$nm" -u "$elf")
+        if [ -n "$unresolved" ]; then
+            printf '%s: unexpected undefined symbols:\n%s\n' "$module" "$unresolved" >&2
+            exit 1
+        fi
+        printf '%s: native link passed (synthetic QA, not executed)\n' "$module"
         continue
     fi
 
