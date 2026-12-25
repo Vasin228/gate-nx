@@ -1,4 +1,4 @@
-# Building the controller, audio and storage adapters
+# Building the platform adapters and application coordinator
 
 These modules can be tested independently of Abiotic Factor. They contain
 no game code, assets, SDK libraries, recorded input/audio or game saves. The `gx_*.c`
@@ -24,8 +24,10 @@ uses generated stick positions and checks focus changes, reconnects and frame
 ordering. The audio fixture uses a fake provider to check submit/release,
 buffer ownership, shutdown and ambiguous service failures. The save fixture
 simulates interrupted writes, corruptions and reopening using only generated
-bytes and in-memory storage. No test sends input to a console, plays audio,
-or opens real save files.
+bytes and in-memory storage. The coordinator fixture links the actual portable
+controller, audio and storage cores through synthetic providers to test
+focus gates, exit, drain and failure handling together. No test sends input
+to a console, plays audio, or opens real save files.
 
 ## Switch target: compile and link, do not run
 
@@ -38,7 +40,8 @@ sh platform/check.sh link
 ```
 
 This builds the static libraries and links a separate AArch64 test ELF for each
-one, then checks that each final ELF has no undefined symbols. It does not
+one, then checks that each final ELF has no undefined symbols. The coordinator
+ELF links the other three static libraries in the same build. This does not
 package an NRO, deploy to a console, or run the native fixtures.
 
 ## Integration boundary
@@ -58,6 +61,14 @@ package an NRO, deploy to a console, or run the native fixtures.
   select accounts or delete or rename entries. Its CRC is for incidental
   corruption detection, not authentication. Recovery depends on the storage
   provider honoring the stated write/flush/commit and ownership contract.
+- **Application coordinator:** combines input, audio and optional storage on
+  the same owner thread. Only the input adapter pumps the applet loop. Audio
+  and explicit storage requests are gated on the current focus/frame state.
+  Storage, when enabled, borrows a caller-authorized, already-open dedicated
+  filesystem; the coordinator never creates or mounts it. During shutdown,
+  continue bounded shutdown calls while draining audio. If the result is
+  faulted, retained audio buffers must not be reused; the adapter owns their
+  storage until process exit. No implicit save is performed at shutdown.
 - These tests establish portable state behavior and native linkage, not game
   input bindings, an Unreal audio mixer, actual game save compatibility, real
   hardware persistence, on-console playback, game boot or FPS.

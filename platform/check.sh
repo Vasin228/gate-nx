@@ -32,12 +32,20 @@ else
     fi
 fi
 
-for module in input audio save; do
+for module in input audio save app; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
-        "$cc" -std=c11 -Wall -Wextra -Werror "$@" \
-            "$src/gx_$module.c" "$src/qa_$module.c" -o "$exe"
+        if [ "$module" = app ]; then
+            "$cc" -std=c11 -Wall -Wextra -Werror "$@" \
+                "-I$root/input" "-I$root/audio" "-I$root/save" \
+                "$src/gx_app.c" "$src/qa_app.c" \
+                "$root/input/gx_input.c" "$root/audio/gx_audio.c" \
+                "$root/save/gx_save.c" -o "$exe"
+        else
+            "$cc" -std=c11 -Wall -Wextra -Werror "$@" \
+                "$src/gx_$module.c" "$src/qa_$module.c" -o "$exe"
+        fi
         "$exe"
         continue
     fi
@@ -45,17 +53,26 @@ for module in input audio save; do
     for stem in "gx_$module" "gx_${module}_nx" "qa_${module}_native"; do
         "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
             -fdata-sections -D__SWITCH__ "-I$nx/include" \
+            "-I$root/input" "-I$root/audio" "-I$root/save" \
             -c "$src/$stem.c" -o "$out/$stem.o"
     done
     case "$module" in
         input) lib="$out/libgx_input_hid.a" ;;
         audio) lib="$out/libgx_audio_audout.a" ;;
         save) lib="$out/libgx_save_own.a" ;;
+        app) lib="$out/libgx_app_lifecycle.a" ;;
     esac
     "$ar" rcsD "$lib" "$out/gx_$module.o" "$out/gx_${module}_nx.o"
     elf="$out/$module-link-only.elf"
-    "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
-        "$out/qa_${module}_native.o" "$lib" "-L$nx/lib" -lnx -o "$elf"
+    if [ "$module" = app ]; then
+        "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+            "$out/qa_app_native.o" "$lib" \
+            "$out/libgx_input_hid.a" "$out/libgx_audio_audout.a" \
+            "$out/libgx_save_own.a" "-L$nx/lib" -lnx -o "$elf"
+    else
+        "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+            "$out/qa_${module}_native.o" "$lib" "-L$nx/lib" -lnx -o "$elf"
+    fi
     unresolved=$("$nm" -u "$elf")
     if [ -n "$unresolved" ]; then
         printf '%s: unexpected undefined symbols:\n%s\n' "$module" "$unresolved" >&2
