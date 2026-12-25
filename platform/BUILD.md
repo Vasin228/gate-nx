@@ -178,3 +178,21 @@ console, or run the native fixtures.
 - These tests establish portable state behavior and native linkage, not game
   input bindings, an Unreal audio mixer, actual game save compatibility, real
   hardware persistence, on-console playback, game boot or FPS.
+
+## Optional single-process integration check
+
+The [combined synthetic QA](combined/README.md) runs the existing smoke and
+parts-dispatch fixtures sequentially in one process, with a final aggregate
+summary. It is an optional alternative for integration-only checks, not an
+extra run of the ordinary independent checker.
+
+```sh
+sh platform/combined/check.sh host
+ASAN_OPTIONS=detect_leaks=0 sh platform/combined/check.sh sanitize
+sh platform/combined/check.sh link
+```
+
+Host execution requires GNU coreutils `timeout`; the link mode is ARM64
+link-only, not a native execution or NRO. Both individual fixture entry points
+must return zero for aggregate success, and the host checker verifies the
+process status and complete final summary.

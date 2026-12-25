@@ -25,6 +25,7 @@ GATE-nx — исследовательский проект неофициаль
 - [Диспетчер потоков](platform/dispatch/) — синхронизация запросов между рабочим потоком и владельцем данных.
 - [Интеграционный тест чтения и диспетчера](platform/dispatch/qa_parts_dispatch.c) — проверка составного чтения и очереди запросов на синтетических данных, без реальных файлов, игры или устройства.
 - [Сводный тест](platform/smoke/) — интеграционная проверка собственных платформенных модулей на синтетических данных.
+- [Объединённая проверка](platform/combined/) — опциональный запуск двух синтетических интеграционных тестов в одном процессе; ARM64 только линковка.
 - [Сборка и тестирование](platform/BUILD.md) — команды для хостовых тестов и нативной линковки.
 
 Модули проверены на искусственных данных и собраны под ARM64. На Nintendo Switch они пока не запускались. Совместимость с игровыми сохранениями и производительность не подтверждены.
@@ -50,6 +51,7 @@ The project targets native ARM64 code, a libnx platform layer, and deko3d graphi
 - [Thread dispatcher](platform/dispatch/) — bounded requests between a worker and data owner.
 - [Parts and dispatcher integration test](platform/dispatch/qa_parts_dispatch.c) — multipart reads and queued requests tested with synthetic data, without real files, the game or a device.
 - [Consolidated smoke test](platform/smoke/) — integration checks of project-authored platform modules with synthetic data.
+- [Combined integration check](platform/combined/) — optional single-process run of both synthetic integration tests; ARM64 link-only.
 - [Build and test](platform/BUILD.md) — host test and native link instructions.
 
 These modules have been tested with synthetic inputs and built for ARM64, but have not been run on Switch. Game save compatibility and performance remain unverified.
