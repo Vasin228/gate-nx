@@ -147,3 +147,79 @@ for module in input audio save app perf parts budget diag_journal dispatch; do
     fi
     printf '%s: native link passed (not executed)\n' "$module"
 done
+
+# Consolidated synthetic smoke: seven existing portable cores, no providers.
+src="$root/smoke"
+if [ "$mode" != link ]; then
+    exe="$out/qa_smoke"
+    "$cc" -std=c11 -Wall -Wextra -Werror -pthread "$@" \
+        "-I$root/input" "-I$root/audio" "-I$root/save" "-I$root/app" \
+        "-I$root/perf" "-I$root/budget" "-I$root/diag_journal" \
+        "$root/input/gx_input.c" "$root/audio/gx_audio.c" "$root/save/gx_save.c" \
+        "$root/app/gx_app.c" "$root/perf/gx_perf.c" "$root/budget/gx_budget.c" \
+        "$root/diag_journal/gx_diag_journal.c" "$src/qa_smoke.c" -o "$exe"
+    smoke_case() {
+        label=$1 expected=$2 counts=$3 terminal=$4
+        shift 4
+        log="$out/smoke-$label.log"
+        actual=0
+        "$exe" "$@" >"$log" 2>"$out/smoke-$label.err" || actual=$?
+        if [ "$actual" -ne "$expected" ]; then
+            cat "$log" "$out/smoke-$label.err" >&2
+            printf 'smoke %s: expected exit %s, got %s\n' "$label" "$expected" "$actual" >&2
+            return 1
+        fi
+        if [ "$label" = fail ]; then
+            [ "$(wc -l <"$out/smoke-$label.err")" -eq 1 ]
+            grep -F "FAIL ambiguous fake audio append:" "$out/smoke-$label.err" >/dev/null
+        else
+            [ ! -s "$out/smoke-$label.err" ]
+        fi
+        grep -Fx "$counts" "$log" >/dev/null
+        grep -Fx "$terminal" "$log" >/dev/null
+        if [ "$expected" -eq 0 ]; then
+            grep -Fx 'PASS consolidated own smoke 3/3 scenarios; 16916 checks; logical budget and invented ticks ONLY; NOT game/GPU/FPS.' "$log" >/dev/null
+            cat "$log"
+        else
+            grep -F 'INCOMPLETE consolidated own smoke;' "$log" >/dev/null
+            if grep -F 'PASS consolidated own smoke' "$log" >/dev/null; then
+                printf 'smoke %s: unexpected consolidated PASS\n' "$label" >&2
+                return 1
+            fi
+            printf 'smoke %s: expected exit %s and terminal journal event\n' "$label" "$expected"
+        fi
+    }
+    smoke_case normal 0 'counts stage=3 start=3 pass=3 fail=0 timeout=0 cancel=0' \
+        '9 integration pass none'
+    smoke_case fail 1 'counts stage=2 start=2 pass=1 fail=1 timeout=0 cancel=0' \
+        '6 integration fail assertion' --inject-fail
+    smoke_case cancel-selected 3 'counts stage=2 start=1 pass=1 fail=0 timeout=0 cancel=1' \
+        '5 integration cancel requested' --cancel-selected
+    smoke_case cancel-running 3 'counts stage=2 start=2 pass=1 fail=0 timeout=0 cancel=1' \
+        '6 integration cancel requested' --cancel-running
+    smoke_case deadline 4 'counts stage=2 start=2 pass=1 fail=0 timeout=1 cancel=0' \
+        '6 integration timeout deadline' --deadline-expired
+else
+    # Paths may contain spaces: enumerate object arguments explicitly below.
+    for core in input audio save app perf budget diag_journal; do
+        "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+            -fdata-sections -D__SWITCH__ "-I$nx/include" \
+            "-I$root/input" "-I$root/audio" "-I$root/save" "-I$root/$core" \
+            -c "$root/$core/gx_$core.c" -o "$out/smoke_$core.o"
+    done
+    "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+        -fdata-sections -D__SWITCH__ "-I$nx/include" "-I$root/input" \
+        "-I$root/audio" "-I$root/save" "-I$root/app" "-I$root/perf" \
+        "-I$root/budget" "-I$root/diag_journal" -c "$src/qa_smoke.c" -o "$out/qa_smoke.o"
+    elf="$out/smoke-link-only.elf"
+    "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+        "$out/qa_smoke.o" "$out/smoke_input.o" "$out/smoke_audio.o" \
+        "$out/smoke_save.o" "$out/smoke_app.o" "$out/smoke_perf.o" \
+        "$out/smoke_budget.o" "$out/smoke_diag_journal.o" "-L$nx/lib" -lnx -o "$elf"
+    unresolved=$("$nm" -u "$elf")
+    if [ -n "$unresolved" ]; then
+        printf 'smoke: unexpected undefined symbols:\n%s\n' "$unresolved" >&2
+        exit 1
+    fi
+    printf 'smoke: native link passed (synthetic QA, not executed)\n'
+fi
