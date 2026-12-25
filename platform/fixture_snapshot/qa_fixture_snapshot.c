@@ -4,7 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Linux GNU-ld fault controls only. The production module has no hooks. */
+/* Translation-unit-scoped QA fault controls only. The production source has no hooks. */
+#ifdef GX_FS_QA_REDIRECT
+#error "Redirect only the snapshot translation unit, not the QA translation unit"
+#endif
+#include "qa_fixture_redirect.h"
 typedef enum {
     EXACT, MAXIMUM, ONE, MISSING, SHORT_FILE, LONG_FILE, CONTENT,
     SHORT_REPORT, NO_EOF, READ_ERROR, CLOSE_ERROR, CLOSE_AFTER_CONTENT,
@@ -44,78 +48,70 @@ static unsigned allocations, frees, opens, reads, errors, eofs, closes;
     fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #c); exit(1); \
 } } while (0)
 
-void *__real_malloc(size_t n);
-void __real_free(void *p);
-FILE *__real_fopen(const char *name, const char *mode);
-size_t __real_fread(void *p, size_t sz, size_t count, FILE *f);
-int __real_ferror(FILE *f);
-int __real_feof(FILE *f);
-int __real_fclose(FILE *f);
-
-void *__wrap_malloc(size_t n)
+void *gx_fs_qa_malloc(size_t n)
 {
     CHECK(test && !live_stage && allocations == 0u);
     CHECK(n == test->bytes + 1u);
     ++allocations;
     if (test->mode == ALLOC_ERROR)
         return NULL;
-    live_stage = __real_malloc(n);
+    live_stage = malloc(n);
     CHECK(live_stage != NULL);
     return live_stage;
 }
-void __wrap_free(void *p)
+void gx_fs_qa_free(void *p)
 {
     CHECK(test && live_stage && p == live_stage && !live_file && frees == 0u);
     live_stage = NULL;
     ++frees;
-    __real_free(p);
+    free(p);
 }
-FILE *__wrap_fopen(const char *name, const char *mode)
+FILE *gx_fs_qa_fopen(const char *name, const char *mode)
 {
     CHECK(test && live_stage && !live_file && opens == 0u);
     CHECK(strcmp(name, GX_FS_FIXTURE_NAME) == 0 && strcmp(mode, "rb") == 0);
     ++opens;
-    live_file = __real_fopen(name, mode);
+    live_file = fopen(name, mode);
     CHECK((live_file == NULL) == (test->mode == MISSING));
     return live_file;
 }
-size_t __wrap_fread(void *p, size_t sz, size_t count, FILE *f)
+size_t gx_fs_qa_fread(void *p, size_t sz, size_t count, FILE *f)
 {
     CHECK(test && live_file && f == live_file && reads == 0u);
     CHECK(p == live_stage && sz == 1u && count == test->bytes + 1u);
     ++reads;
     if (test->mode == SHORT_REPORT)
-        return __real_fread(p, sz, count - 2u, f);
+        return fread(p, sz, count - 2u, f);
     if (test->mode == NO_EOF)
-        return __real_fread(p, sz, count - 1u, f);
-    return __real_fread(p, sz, count, f);
+        return fread(p, sz, count - 1u, f);
+    return fread(p, sz, count, f);
 }
-int __wrap_ferror(FILE *f)
+int gx_fs_qa_ferror(FILE *f)
 {
     CHECK(test && live_file && f == live_file && reads == 1u && errors == 0u);
     ++errors;
-    int actual = __real_ferror(f);
+    int actual = ferror(f);
     CHECK(actual == 0);
     return test->mode == READ_ERROR ? 1 : actual;
 }
-int __wrap_feof(FILE *f)
+int gx_fs_qa_feof(FILE *f)
 {
     CHECK(test && live_file && f == live_file && reads == 1u && eofs == 0u);
     ++eofs;
-    int actual = __real_feof(f);
+    int actual = feof(f);
     if (test->mode == SHORT_REPORT || test->mode == NO_EOF || test->mode == LONG_FILE)
         CHECK(actual == 0);
     else
         CHECK(actual != 0);
     return actual;
 }
-int __wrap_fclose(FILE *f)
+int gx_fs_qa_fclose(FILE *f)
 {
     CHECK(test && live_file && f == live_file && reads == 1u && closes == 0u);
     CHECK(errors == 1u && eofs == 1u);
     live_file = NULL; /* Do not inspect a disassociated FILE afterwards. */
     ++closes;
-    CHECK(__real_fclose(f) == 0);
+    CHECK(fclose(f) == 0);
     if (test->mode == CLOSE_ERROR || test->mode == CLOSE_AFTER_CONTENT)
         return EOF; /* Fault control: actual close just ran once. */
     return 0;
@@ -132,6 +128,10 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], cases[i].name) == 0)
             test = &cases[i];
     CHECK(test);
+    /* Unrelated stdio queries must not enter snapshot operation counters.
+     * This also ensures QA/sanitizer-runtime symbols are not globally wrapped. */
+    CHECK(ferror(stderr) == 0 && feof(stderr) == 0);
+    CHECK(errors == 0u && eofs == 0u);
 
     unsigned char expected[GX_FS_MAX_BYTES + 1u];
     unsigned char dst[GX_FS_MAX_BYTES + 2u];

@@ -11,7 +11,7 @@ Project-authored portable C11 component for a single, pre-existing, generated te
 
 ## Build and test (host only)
 
-The portable core is just `gx_fixture_snapshot.c/.h`. On a Linux host with Python 3, a C compiler and GNU-compatible linker wrapping support:
+The portable core is just `gx_fixture_snapshot.c/.h`. On a Linux host with Python 3 and a C compiler:
 
 ```sh
 python3 check.py
@@ -20,6 +20,6 @@ python3 check.py --sanitizers
 python3 check.py --sanitizers --no-leak-check
 ```
 
-The checker creates fresh isolated directories and exact generated input bytes, compiles the actual component and a separate QA translation unit, asserts actual exit status and expected PASS marker, verifies file names/sizes/SHA-256 remain unchanged, and discards only its own temporary scratch. Tests cover exact and maximum length, one byte, missing/empty/short/long (including one byte past the maximum accepted size)/modified files, destination boundaries/aliasing, invalid arguments and allocation/read/EOF/close fault controls. Fault controls use GNU linker wrappers in the QA executable only; simulated close errors happen after a single actual close, not by leaving a live stream or pretending to verify a remote closure.
+The checker creates fresh isolated directories and exact generated input bytes, compiles the actual component and a separate QA translation unit, asserts actual exit status and expected PASS marker, verifies file names/sizes/SHA-256 remain unchanged, and discards only its own temporary scratch. Tests cover exact and maximum length, one byte, missing/empty/short/long (including one byte past the maximum accepted size)/modified files, destination boundaries/aliasing, invalid arguments and allocation/read/EOF/close fault controls. Fault controls are scoped to the actual snapshot translation unit via a QA-only forced include (`qa_fixture_redirect.h`); the QA translation unit, libc and sanitizer runtime retain ordinary symbols. Both translation units and the link use the requested sanitizer profile. Exact operation counts remain mandatory, and unrelated stdio queries in QA must not affect them. Simulated close errors happen after a single actual close, not by leaving a live stream or pretending to verify a remote closure.
 
-The optional leak-check exclusion is explicit; allocation/free balance is independently asserted by the QA wrappers. Host-tested only. No ARM64 SDK build, NRO, device execution, physical resource closure, original engine startup or game compatibility has been established.
+The optional leak-check exclusion is explicit; allocation/free balance is independently asserted by the QA redirects. Host-tested only. No ARM64 SDK build, NRO, device execution, physical resource closure, original engine startup or game compatibility has been established.

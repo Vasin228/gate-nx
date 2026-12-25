@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Own generated fixture QA; Linux cc and GNU linker wrapping fault controls."""
+"""Own generated fixture QA; redirects are scoped to the snapshot TU only."""
 import argparse
 import hashlib
 import os
@@ -38,7 +38,6 @@ def main():
     if args.no_leak_check and not args.sanitizers:
         parser.error("--no-leak-check requires --sanitizers")
     source = Path(__file__).resolve().parent
-    names = ["malloc", "free", "fopen", "fread", "ferror", "feof", "fclose"]
     profiles = [("normal", ["-O2"])]
     if args.sanitizers:
         profiles.append(("asan-ubsan", [
@@ -49,12 +48,25 @@ def main():
         work = Path(tmp)
         for label, flags in profiles:
             binary = work / ("qa-" + label)
-            subprocess.run([
+            compile_flags = [
                 args.cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
                 "-pedantic", "-fno-builtin", *flags,
-                str(source / "gx_fixture_snapshot.c"),
-                str(source / "qa_fixture_snapshot.c"),
-                *["-Wl,--wrap=" + name for name in names], "-o", str(binary),
+            ]
+            core_obj = work / ("core-" + label + ".o")
+            qa_obj = work / ("qa-" + label + ".o")
+            # Only the actual snapshot translation unit sees QA redirections.
+            # Both TUs and the final link use the same sanitizer profile.
+            subprocess.run([
+                *compile_flags, "-DGX_FS_QA_REDIRECT",
+                "-include", str(source / "qa_fixture_redirect.h"),
+                "-c", str(source / "gx_fixture_snapshot.c"), "-o", str(core_obj),
+            ], check=True, timeout=60)
+            subprocess.run([
+                *compile_flags, "-c", str(source / "qa_fixture_snapshot.c"),
+                "-o", str(qa_obj),
+            ], check=True, timeout=60)
+            subprocess.run([
+                args.cc, *flags, str(core_obj), str(qa_obj), "-o", str(binary),
             ], check=True, timeout=60)
             for case, n in CASES.items():
                 folder = work / (label + "-" + case)
