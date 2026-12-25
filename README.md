@@ -20,6 +20,7 @@ GATE-nx — исследовательский проект неофициаль
 - [Жизненный цикл приложения](platform/app/) — координация ввода, звука и опционального хранилища.
 - [Телеметрия](platform/perf/) — измерение длительности этапов и опциональные показатели памяти самого приложения.
 - [Файловый ввод](platform/parts/) — собственный провайдер чтения составных файлов без записи.
+- [Снимок тестового файла](platform/fixture_snapshot/) — отдельное хостовое чтение одного собственного сгенерированного файла с точной проверкой размера, EOF и байтов. Результат публикуется только после успешного локального `fclose`; это не подтверждение удалённого закрытия. ARM64/NRO и запуск на консоли не проверены.
 - [Бюджет ресурсов](platform/budget/) — логическое планирование размера текстур и буферов.
 - [Журнал тестов](platform/diag_journal/) — ограниченная история событий и сводный отчёт.
 - [Диспетчер потоков](platform/dispatch/) — синхронизация запросов между рабочим потоком и владельцем данных.
@@ -34,7 +35,7 @@ GATE-nx — исследовательский проект неофициаль
 - [Переиспользуемый графический C ABI](platform/renderer/) — собственный ограниченный модуль deko3d: неизменяемая индексная геометрия, текстура, глубина, отправка кадра и наблюдаемое завершение. Проверен хостовый контракт и выполнена ARM64-линковка отдельного потребителя; NRO не создавался, запуск на Switch не проверен. Не игра и не подтверждение строгого P5.
 - [Сборка и тестирование](platform/BUILD.md) — команды для хостовых тестов и нативной линковки.
 
-Модули проверены на искусственных данных и собраны под ARM64. Отдельный диагностический NRO с объединёнными синтетическими проверками прошёл запуск на Nintendo Switch (`COMBINED PASS`, результат подтверждён владельцем проекта). Реальные игровые файлы, нативные устройства ввода/вывода, запуск игры, совместимость сохранений и FPS пока не подтверждены.
+Платформенные модули проверены на искусственных данных; нативная сборка выполнена для тех модулей, где это отдельно указано. Снимок тестового файла проверен только на хосте. Отдельный диагностический NRO с объединёнными синтетическими проверками прошёл запуск на Nintendo Switch (`COMBINED PASS`, результат подтверждён владельцем проекта). Реальные игровые файлы, нативные устройства ввода/вывода, запуск игры, совместимость сохранений и FPS пока не подтверждены.
 
 Исходные материалы проекта: [P1](P1.md), [P2](P2.md).
 
@@ -52,6 +53,7 @@ The project targets native ARM64 code, a libnx platform layer, and deko3d graphi
 - [Application lifecycle](platform/app/) — coordination of input, audio and optional owned storage.
 - [Telemetry](platform/perf/) — optional elapsed-span telemetry and self-memory counters.
 - [Read-only file input](platform/parts/) — project-authored provider for reading multipart files.
+- [Generated file snapshot](platform/fixture_snapshot/) — separate host-tested read of one project-generated file with exact length, EOF and byte validation. Output is published only after local `fclose` succeeds; remote release is not confirmed. ARM64/NRO and console execution are unverified.
 - [Resource budget](platform/budget/) — logical size planning for textures and buffers.
 - [Test journal](platform/diag_journal/) — bounded event history and summary reporting.
 - [Thread dispatcher](platform/dispatch/) — bounded requests between a worker and data owner.
@@ -66,7 +68,7 @@ The project targets native ARM64 code, a libnx platform layer, and deko3d graphi
 - [Reusable graphics C ABI](platform/renderer/) — bounded project-authored deko3d component for immutable indexed geometry, texture, depth, frame submission and observed retirement. Host contract tested and separate consumer ARM64-linked; no NRO was generated and no Switch run verified. Not the game or proof of strict P5 readiness.
 - [Build and test](platform/BUILD.md) — host test and native link instructions.
 
-The modules have been tested with synthetic inputs and built for ARM64. A separate diagnostic NRO containing the combined synthetic checks passed on a physical Switch (`COMBINED PASS`, reported by the project owner). Real game files, native I/O behavior, game boot, save compatibility and FPS remain unverified.
+The platform modules have been tested with synthetic inputs; native builds were performed for modules where separately noted. The generated file snapshot is host-tested only. A separate diagnostic NRO containing the combined synthetic checks passed on a physical Switch (`COMBINED PASS`, reported by the project owner). Real game files, native I/O behavior, game boot, save compatibility and FPS remain unverified.
 
 Project documentation: [P1](P1.md), [P2](P2.md).
 
