@@ -32,7 +32,7 @@ else
     fi
 fi
 
-for module in input audio save app perf parts budget diag_journal; do
+for module in input audio save app perf parts budget diag_journal dispatch; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
@@ -42,7 +42,7 @@ for module in input audio save app perf parts budget diag_journal; do
                 "$src/gx_app.c" "$src/qa_app.c" \
                 "$root/input/gx_input.c" "$root/audio/gx_audio.c" \
                 "$root/save/gx_save.c" -o "$exe"
-        elif [ "$module" = parts ] || [ "$module" = diag_journal ]; then
+        elif [ "$module" = parts ] || [ "$module" = diag_journal ] || [ "$module" = dispatch ]; then
             "$cc" -std=c11 -Wall -Wextra -Werror -pthread "$@" \
                 "$src/gx_$module.c" "$src/qa_$module.c" -o "$exe"
         else
@@ -91,6 +91,27 @@ for module in input audio save app perf parts budget diag_journal; do
             exit 1
         fi
         printf '%s: native link passed (synthetic QA, not executed)\n' "$module"
+        continue
+    fi
+
+    # Owner dispatch: one portable pthread identity/atomic core and inert target QA.
+    if [ "$module" = dispatch ]; then
+        for stem in gx_dispatch qa_dispatch_native; do
+            "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+                -fdata-sections -D__SWITCH__ "-I$nx/include" \
+                -c "$src/$stem.c" -o "$out/$stem.o"
+        done
+        lib="$out/libgx_owner_dispatch.a"
+        "$ar" rcsD "$lib" "$out/gx_dispatch.o"
+        elf="$out/dispatch-link-only.elf"
+        "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+            "$out/qa_dispatch_native.o" "$lib" "-L$nx/lib" -lnx -o "$elf"
+        unresolved=$("$nm" -u "$elf")
+        if [ -n "$unresolved" ]; then
+            printf '%s: unexpected undefined symbols:\n%s\n' "$module" "$unresolved" >&2
+            exit 1
+        fi
+        printf '%s: native link passed (not executed)\n' "$module"
         continue
     fi
 
