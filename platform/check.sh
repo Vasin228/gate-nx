@@ -32,7 +32,7 @@ else
     fi
 fi
 
-for module in input audio save app perf parts budget diag_journal dispatch; do
+for module in input audio save app perf parts budget diag_journal dispatch session_reader; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
@@ -42,7 +42,7 @@ for module in input audio save app perf parts budget diag_journal dispatch; do
                 "$src/gx_app.c" "$src/qa_app.c" \
                 "$root/input/gx_input.c" "$root/audio/gx_audio.c" \
                 "$root/save/gx_save.c" -o "$exe"
-        elif [ "$module" = parts ] || [ "$module" = diag_journal ] || [ "$module" = dispatch ]; then
+        elif [ "$module" = parts ] || [ "$module" = diag_journal ] || [ "$module" = dispatch ] || [ "$module" = session_reader ]; then
             "$cc" -std=c11 -Wall -Wextra -Werror -pthread "$@" \
                 "$src/gx_$module.c" "$src/qa_$module.c" -o "$exe"
         else
@@ -112,6 +112,27 @@ for module in input audio save app perf parts budget diag_journal dispatch; do
             exit 1
         fi
         printf '%s: native link passed (not executed)\n' "$module"
+        continue
+    fi
+
+    # Session reader: pure logical-loan core; synthetic pthread QA link-only.
+    if [ "$module" = session_reader ]; then
+        for stem in gx_session_reader qa_session_reader; do
+            "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+                -fdata-sections -D__SWITCH__ "-I$nx/include" \
+                -c "$src/$stem.c" -o "$out/$stem.o"
+        done
+        lib="$out/libgx_session_reader.a"
+        "$ar" rcsD "$lib" "$out/gx_session_reader.o"
+        elf="$out/session-reader-link-only.elf"
+        "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+            "$out/qa_session_reader.o" "$lib" "-L$nx/lib" -lnx -o "$elf"
+        unresolved=$("$nm" -u "$elf")
+        if [ -n "$unresolved" ]; then
+            printf '%s: unexpected undefined symbols:\n%s\n' "$module" "$unresolved" >&2
+            exit 1
+        fi
+        printf '%s: native link passed (synthetic QA, not executed)\n' "$module"
         continue
     fi
 
