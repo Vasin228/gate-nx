@@ -30,6 +30,7 @@ GATE-nx — исследовательский проект неофициаль
 - [Сводный тест](platform/smoke/) — интеграционная проверка собственных платформенных модулей на синтетических данных.
 - [Объединённая проверка](platform/combined/) — опциональный запуск двух синтетических интеграционных тестов в одном процессе.
 - [Диагностика треугольника deko3d](diagnostics/triangle/) — отдельный собственный homebrew с обычным графическим путём и штатным завершением; собран под ARM64/NRO; видимый цветной треугольник на Switch подтверждён скриншотом владельца проекта. Штатный выход и FPS не подтверждены. Не игра и не подтверждение строгого P5.
+- [Диагностика индексированной 3D-графики deko3d](diagnostics/surface/) — отдельный собственный homebrew с индексной геометрией, реальной depth attachment, генерацией и загрузкой своей текстуры, семплером и матричным преобразованием. ARM64/NRO собран офлайн; изображение, штатный выход и FPS на Switch для этой диагностики ещё не проверены. Не игра и не подтверждение строгого P5.
 - [Сборка и тестирование](platform/BUILD.md) — команды для хостовых тестов и нативной линковки.
 
 Модули проверены на искусственных данных и собраны под ARM64. Отдельный диагностический NRO с объединёнными синтетическими проверками прошёл запуск на Nintendo Switch (`COMBINED PASS`, результат подтверждён владельцем проекта). Реальные игровые файлы, нативные устройства ввода/вывода, запуск игры, совместимость сохранений и FPS пока не подтверждены.
@@ -60,6 +61,7 @@ The project targets native ARM64 code, a libnx platform layer, and deko3d graphi
 - [Consolidated smoke test](platform/smoke/) — integration checks of project-authored platform modules with synthetic data.
 - [Combined integration check](platform/combined/) — optional single-process run of both synthetic integration tests.
 - [deko3d triangle diagnostic](diagnostics/triangle/) — separate project-authored homebrew with a conventional graphics and normal-exit path; ARM64/NRO built; the visible colored triangle on Switch was confirmed by a screenshot from the project owner. Normal exit and FPS remain unverified. Not the game or proof of strict P5 readiness.
+- [deko3d indexed 3D diagnostic](diagnostics/surface/) — separate project-authored homebrew with indexed geometry, a depth attachment, generated texture upload, sampler and matrix transform. ARM64/NRO built offline; display, normal exit and FPS on Switch for this diagnostic remain unverified. Not the game or proof of strict P5 readiness.
 - [Build and test](platform/BUILD.md) — host test and native link instructions.
 
 The modules have been tested with synthetic inputs and built for ARM64. A separate diagnostic NRO containing the combined synthetic checks passed on a physical Switch (`COMBINED PASS`, reported by the project owner). Real game files, native I/O behavior, game boot, save compatibility and FPS remain unverified.
