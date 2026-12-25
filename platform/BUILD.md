@@ -9,7 +9,7 @@ cores use C11; the `*_nx.c` adapters call the public libnx API.
 From the repository root in a POSIX shell, with GCC or Clang on a little-endian
 host (set `CC` to a compiler executable if needed). The telemetry oracle also
 requires compiler support for `unsigned __int128`. The read-only parts,
-diagnostic journal, owner-thread dispatch and logical session-reader fixtures use POSIX threads
+diagnostic journal, owner-thread dispatch, logical session-reader and borrowed-file fixtures use POSIX threads
 (`-pthread`) for cancellation, thread ownership and scheduling tests:
 
 ```sh
@@ -44,7 +44,10 @@ actual host owner/worker threads and external scheduling signals to verify
 bounded request copies, staged completions, cancellation and shutdown. The
 session-reader fixture uses generated immutable memory, bounded logical loans,
 stale identity rejection, owner-only reads, cancellation and retained ambiguity.
-It never opens or closes an underlying resource. The
+It never opens or closes an underlying resource. The borrowed-file adapter
+fixture exercises the actual session reader through generated fake size/read
+callbacks, immutable-size checks, short/error refusal and retained ambiguity.
+No native file is constructed or opened by that fixture. The
 combined parts/dispatch fixture connects the actual portable parts reader and
 dispatch core through generated multipart data: two real host threads, exact
 requests (including offsets above 4 GiB), logical EOF on direct owner reads,
@@ -92,7 +95,9 @@ it has no native provider or graphics calls. The owner-thread dispatch core
 links using ordinary pthread identity functions and lock-free atomics, with
 an inert target QA entry. The session-reader core links the same portable
 synthetic pthread fixture as a separate ELF, with no native provider or close
-operation. The consolidated smoke also links the same seven
+operation. The borrowed-file adapter links a portable fake-backend QA with
+the session reader and a separate inert native API reference ELF. The latter
+never constructs a file handle or invokes a service. The consolidated smoke also links the same seven
 portable sources and QA as a separate ELF; it does not depend on the native
 provider adapters. The combined parts/dispatch fixture links its synthetic
 QA with the two existing portable core objects, ordinary target C/pthread
@@ -180,6 +185,11 @@ console, or run the native fixtures.
   not open or close any physical resource. Normal local retirement is
   explicitly remote-unverified; ambiguous results retain the entire session
   and outstanding loans without reuse. See [session-reader contract](session_reader/README.md).
+- **Borrowed read-only file adapter:** uses an already-open caller-authorized,
+  immutable `FsFile` and only public size/read calls on the owner thread. Known
+  size mismatch latches refusal; ambiguous results retain the adapter and
+  session. Local retirement does not close the file or confirm remote release.
+  See [borrowed reader contract](sr_file/README.md).
 - **Consolidated smoke:** records integration-stage outcomes only after actual
   synthetic QA checks return. The expected injected provider faults pass only
   if their quarantine and shutdown checks pass. Assertion failure, cancellation

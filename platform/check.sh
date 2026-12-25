@@ -32,7 +32,7 @@ else
     fi
 fi
 
-for module in input audio save app perf parts budget diag_journal dispatch session_reader; do
+for module in input audio save app perf parts budget diag_journal dispatch session_reader sr_file; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
@@ -42,6 +42,10 @@ for module in input audio save app perf parts budget diag_journal dispatch sessi
                 "$src/gx_app.c" "$src/qa_app.c" \
                 "$root/input/gx_input.c" "$root/audio/gx_audio.c" \
                 "$root/save/gx_save.c" -o "$exe"
+        elif [ "$module" = sr_file ]; then
+            "$cc" -std=c11 -Wall -Wextra -Werror -pthread "$@" \
+                "-I$root/session_reader" "$root/session_reader/gx_session_reader.c" \
+                "$src/gx_sr_file.c" "$src/qa_sr_file.c" -o "$exe"
         elif [ "$module" = parts ] || [ "$module" = diag_journal ] || [ "$module" = dispatch ] || [ "$module" = session_reader ]; then
             "$cc" -std=c11 -Wall -Wextra -Werror -pthread "$@" \
                 "$src/gx_$module.c" "$src/qa_$module.c" -o "$exe"
@@ -133,6 +137,35 @@ for module in input audio save app perf parts budget diag_journal dispatch sessi
             exit 1
         fi
         printf '%s: native link passed (synthetic QA, not executed)\n' "$module"
+        continue
+    fi
+
+    # Borrowed read-only file adapter: fake portable QA + separate inert native references.
+    if [ "$module" = sr_file ]; then
+        for stem in gx_sr_file gx_sr_file_nx qa_sr_file qa_sr_file_nx; do
+            "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+                -fdata-sections -D__SWITCH__ "-I$nx/include" "-I$root/session_reader" \
+                -c "$src/$stem.c" -o "$out/$stem.o"
+        done
+        lib="$out/libgx_sr_file.a"
+        "$ar" rcsD "$lib" "$out/gx_sr_file.o" "$out/gx_sr_file_nx.o"
+        elf="$out/sr-file-link-only.elf"
+        "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+            "$out/qa_sr_file.o" "$lib" "$out/libgx_session_reader.a" "-L$nx/lib" -lnx -o "$elf"
+        unresolved=$("$nm" -u "$elf")
+        if [ -n "$unresolved" ]; then
+            printf '%s: unexpected undefined symbols:\n%s\n' "$module" "$unresolved" >&2
+            exit 1
+        fi
+        elf="$out/sr-file-nx-link-only.elf"
+        "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+            "$out/qa_sr_file_nx.o" "$lib" "-L$nx/lib" -lnx -o "$elf"
+        unresolved=$("$nm" -u "$elf")
+        if [ -n "$unresolved" ]; then
+            printf '%s native API: unexpected undefined symbols:\n%s\n' "$module" "$unresolved" >&2
+            exit 1
+        fi
+        printf '%s: native link passed (synthetic QA and inert typed API references, not executed)\n' "$module"
         continue
     fi
 
