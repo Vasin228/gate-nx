@@ -32,7 +32,7 @@ else
     fi
 fi
 
-for module in input audio save app; do
+for module in input audio save app perf; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
@@ -61,6 +61,7 @@ for module in input audio save app; do
         audio) lib="$out/libgx_audio_audout.a" ;;
         save) lib="$out/libgx_save_own.a" ;;
         app) lib="$out/libgx_app_lifecycle.a" ;;
+        perf) lib="$out/libgx_perf_telemetry.a" ;;
     esac
     "$ar" rcsD "$lib" "$out/gx_$module.o" "$out/gx_${module}_nx.o"
     elf="$out/$module-link-only.elf"

@@ -7,7 +7,8 @@ cores use C11; the `*_nx.c` adapters call the public libnx API.
 ## Host tests
 
 From the repository root in a POSIX shell, with GCC or Clang on a little-endian
-host (set `CC` to a compiler executable if needed):
+host (set `CC` to a compiler executable if needed). The telemetry oracle also
+requires compiler support for `unsigned __int128`:
 
 ```sh
 sh platform/check.sh host
@@ -26,8 +27,10 @@ buffer ownership, shutdown and ambiguous service failures. The save fixture
 simulates interrupted writes, corruptions and reopening using only generated
 bytes and in-memory storage. The coordinator fixture links the actual portable
 controller, audio and storage cores through synthetic providers to test
-focus gates, exit, drain and failure handling together. No test sends input
-to a console, plays audio, or opens real save files.
+focus gates, exit, drain and failure handling together. The telemetry fixture
+uses synthetic tick counters and memory measurements to check exact conversion,
+sampling gates, discontinuities and bounded history. No test sends input to a
+console, plays audio, opens real save files or queries a real console process.
 
 ## Switch target: compile and link, do not run
 
@@ -41,7 +44,8 @@ sh platform/check.sh link
 
 This builds the static libraries and links a separate AArch64 test ELF for each
 one, then checks that each final ELF has no undefined symbols. The coordinator
-ELF links the other three static libraries in the same build. This does not
+ELF links the input, audio and storage libraries in the same build. The
+telemetry fixture is independent. This does not
 package an NRO, deploy to a console, or run the native fixtures.
 
 ## Integration boundary
@@ -69,6 +73,14 @@ package an NRO, deploy to a console, or run the native fixtures.
   continue bounded shutdown calls while draining audio. If the result is
   faulted, retained audio buffers must not be reused; the adapter owns their
   storage until process exit. No implicit save is performed at shutdown.
+- **Performance telemetry:** records explicitly bracketed elapsed CPU-side
+  spans in a bounded in-memory ring, compares them with a 30 Hz duration
+  budget and provides summary statistics. The optional native memory readings
+  are restricted to the calling process and are never queried in the host
+  tests. Cancel the span when the caller's lifecycle gate closes. Elapsed
+  spans include waits and preemption; they are not GPU timing, CPU usage,
+  displayed frame counts or measured FPS. No files, network or remote-process
+  inventory are used.
 - These tests establish portable state behavior and native linkage, not game
   input bindings, an Unreal audio mixer, actual game save compatibility, real
   hardware persistence, on-console playback, game boot or FPS.
