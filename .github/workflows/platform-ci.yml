@@ -35,3 +35,12 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: sh platform/check.sh sanitize
+
+      - name: Generated file snapshot (host and sanitizers)
+        run: python3 platform/fixture_snapshot/check.py --sanitizers --no-leak-check
+
+      - name: Renderer contract (host and sanitizers)
+        run: python3 platform/renderer/check_host.py --out build/renderer-host-ci --sanitize --no-leak-check
+
+      - name: Application-renderer integration (host and sanitizers)
+        run: python3 platform/app_renderer/check_host.py --out build/app-renderer-host-ci --sanitize --no-leak-check
