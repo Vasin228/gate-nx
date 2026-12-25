@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run from any directory. Builds only the two project-authored adapter fixtures.
+# Run from any directory. Builds only project-authored adapter fixtures.
 set -eu
 mode=${1:-host}
 case "$mode" in
@@ -32,7 +32,7 @@ else
     fi
 fi
 
-for module in input audio; do
+for module in input audio save; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
@@ -50,6 +50,7 @@ for module in input audio; do
     case "$module" in
         input) lib="$out/libgx_input_hid.a" ;;
         audio) lib="$out/libgx_audio_audout.a" ;;
+        save) lib="$out/libgx_save_own.a" ;;
     esac
     "$ar" rcsD "$lib" "$out/gx_$module.o" "$out/gx_${module}_nx.o"
     elf="$out/$module-link-only.elf"

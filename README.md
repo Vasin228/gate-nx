@@ -16,9 +16,10 @@ GATE-nx — исследовательский проект неофициаль
 
 - [Ввод](platform/input/) — собственный адаптер контроллера через libnx.
 - [Аудио](platform/audio/) — собственный адаптер PCM-вывода через libnx.
+- [Хранилище](platform/save/) — собственный двухслотовый адаптер сохранения данных через libnx.
 - [Сборка и тестирование](platform/BUILD.md) — команды для хостовых тестов и нативной линковки.
 
-Модули проверены на искусственных данных и собраны под ARM64. На Nintendo Switch они пока не запускались. Игровая совместимость и производительность не подтверждены.
+Модули проверены на искусственных данных и собраны под ARM64. На Nintendo Switch они пока не запускались. Совместимость с игровыми сохранениями и производительность не подтверждены.
 
 Исходные материалы проекта: [P1](P1.md), [P2](P2.md).
 
@@ -32,9 +33,10 @@ The project targets native ARM64 code, a libnx platform layer, and deko3d graphi
 
 - [Input](platform/input/) — project-authored libnx controller adapter.
 - [Audio](platform/audio/) — project-authored libnx PCM output adapter.
+- [Storage](platform/save/) — project-authored two-slot data storage adapter using libnx.
 - [Build and test](platform/BUILD.md) — host test and native link instructions.
 
-These modules have been tested with synthetic inputs and built for ARM64, but have not been run on Switch. Game compatibility and performance remain unverified.
+These modules have been tested with synthetic inputs and built for ARM64, but have not been run on Switch. Game save compatibility and performance remain unverified.
 
 Project documentation: [P1](P1.md), [P2](P2.md).
 

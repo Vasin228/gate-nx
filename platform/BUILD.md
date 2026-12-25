@@ -1,7 +1,7 @@
-# Building the controller and audio adapters
+# Building the controller, audio and storage adapters
 
-These two modules can be tested independently of Abiotic Factor. They contain
-no game code, assets, SDK libraries or recorded input/audio. The `gx_*.c`
+These modules can be tested independently of Abiotic Factor. They contain
+no game code, assets, SDK libraries, recorded input/audio or game saves. The `gx_*.c`
 cores use C11; the `*_nx.c` adapters call the public libnx API.
 
 ## Host tests
@@ -17,13 +17,15 @@ ASAN_OPTIONS=detect_leaks=0 sh platform/check.sh sanitize
 The second command requires AddressSanitizer and UndefinedBehaviorSanitizer;
 leak detection was not part of this test. Each mode uses a new directory under
 `build/`. To repeat without changing earlier outputs, set `OUT_DIR` to a new
-directory, e.g. `OUT_DIR=build/input-audio-rerun sh platform/check.sh host`.
+directory, e.g. `OUT_DIR=build/platform-rerun sh platform/check.sh host`.
 
 The host fixtures passed in normal and sanitizer builds. The controller fixture
 uses generated stick positions and checks focus changes, reconnects and frame
 ordering. The audio fixture uses a fake provider to check submit/release,
-buffer ownership, shutdown and ambiguous service failures. Neither test sends
-input to a console or plays audio.
+buffer ownership, shutdown and ambiguous service failures. The save fixture
+simulates interrupted writes, corruptions and reopening using only generated
+bytes and in-memory storage. No test sends input to a console, plays audio,
+or opens real save files.
 
 ## Switch target: compile and link, do not run
 
@@ -35,7 +37,7 @@ Use an existing devkitPro installation with devkitA64 and libnx. Set
 sh platform/check.sh link
 ```
 
-This builds two static libraries and links a separate AArch64 test ELF for each
+This builds the static libraries and links a separate AArch64 test ELF for each
 one, then checks that each final ELF has no undefined symbols. It does not
 package an NRO, deploy to a console, or run the native fixtures.
 
@@ -48,5 +50,14 @@ package an NRO, deploy to a console, or run the native fixtures.
   slots remain owned by the service until it reports release. Focus loss stops
   the queue. An ambiguous service failure makes the adapter retain the affected
   storage instead of recycling it. The tests use numbers, not actual playback.
+- **Storage:** a project-owned two-slot generation format accepting only an
+  explicitly supplied, dedicated, exclusive filesystem. Creation requires an
+  empty root. Existing data must pass the expected layout and ownership checks;
+  uncertain writes quarantine the current context. An incompatible owner or
+  format is rejected, not modified. The wrapper does not mount filesystems,
+  select accounts or delete or rename entries. Its CRC is for incidental
+  corruption detection, not authentication. Recovery depends on the storage
+  provider honoring the stated write/flush/commit and ownership contract.
 - These tests establish portable state behavior and native linkage, not game
-  input bindings, an Unreal audio mixer, on-console playback, game boot or FPS.
+  input bindings, an Unreal audio mixer, actual game save compatibility, real
+  hardware persistence, on-console playback, game boot or FPS.
