@@ -25,6 +25,7 @@ GATE-nx — исследовательский проект неофициаль
 - [Диспетчер потоков](platform/dispatch/) — синхронизация запросов между рабочим потоком и владельцем данных.
 - [Сессионное чтение](platform/session_reader/) — ограниченные логические займы для чтения неизменяемого ресурса. Локальное завершение не подтверждает физическое или удалённое закрытие. Проверено на хосте и слинковано под ARM64; этот модуль не запускался на консоли.
 - [Заимствованный FsFile](platform/sr_file/) — адаптер чтения уже открытого неизменяемого файла владельца. Слинкованы только публичные libnx `fsFileRead` и `fsFileGetSize`; без открытия, закрытия, монтирования или запуска этого модуля на консоли.
+- [Координатор запуска](platform/boot/) — типизированный запуск собственных этапов приложения и обратный откат подтверждённых обязательств. Завершение только локальное; синтетические проверки на хосте и ARM64-линковка, без запуска оригинального движка.
 - [Интеграционный тест чтения и диспетчера](platform/dispatch/qa_parts_dispatch.c) — проверка составного чтения и очереди запросов на синтетических данных, без реальных файлов или игры.
 - [Сводный тест](platform/smoke/) — интеграционная проверка собственных платформенных модулей на синтетических данных.
 - [Объединённая проверка](platform/combined/) — опциональный запуск двух синтетических интеграционных тестов в одном процессе.
@@ -53,6 +54,7 @@ The project targets native ARM64 code, a libnx platform layer, and deko3d graphi
 - [Thread dispatcher](platform/dispatch/) — bounded requests between a worker and data owner.
 - [Session reader](platform/session_reader/) — bounded logical read-only loans over a caller-owned immutable resource. Local retirement does not confirm physical or remote release. Host-tested and ARM64-linked; this module has not run on the console.
 - [Borrowed read-only FsFile](platform/sr_file/) — adapter for a caller-held, already-open immutable file. Links public libnx `fsFileRead` and `fsFileGetSize` only; no open, close, mount or console run of this module.
+- [Boot transaction coordinator](platform/boot/) — typed project-owned startup stages and reverse rollback of confirmed obligations. Local-only retirement; synthetic host tests and ARM64 link-only, no original engine boot.
 - [Parts and dispatcher integration test](platform/dispatch/qa_parts_dispatch.c) — multipart reads and queued requests tested with synthetic data, without real files or game assets.
 - [Consolidated smoke test](platform/smoke/) — integration checks of project-authored platform modules with synthetic data.
 - [Combined integration check](platform/combined/) — optional single-process run of both synthetic integration tests.

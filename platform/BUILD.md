@@ -47,7 +47,10 @@ stale identity rejection, owner-only reads, cancellation and retained ambiguity.
 It never opens or closes an underlying resource. The borrowed-file adapter
 fixture exercises the actual session reader through generated fake size/read
 callbacks, immutable-size checks, short/error refusal and retained ambiguity.
-No native file is constructed or opened by that fixture. The
+No native file is constructed or opened by that fixture. The boot/session
+transaction fixture walks generated callback outcomes, exact ownership journals,
+reverse rollback, bounded retries, reentrant refusal, stop during cleanup and
+retained ambiguity. It never bootstraps the original engine. The
 combined parts/dispatch fixture connects the actual portable parts reader and
 dispatch core through generated multipart data: two real host threads, exact
 requests (including offsets above 4 GiB), logical EOF on direct owner reads,
@@ -97,7 +100,9 @@ an inert target QA entry. The session-reader core links the same portable
 synthetic pthread fixture as a separate ELF, with no native provider or close
 operation. The borrowed-file adapter links a portable fake-backend QA with
 the session reader and a separate inert native API reference ELF. The latter
-never constructs a file handle or invokes a service. The consolidated smoke also links the same seven
+never constructs a file handle or invokes a service. The boot transaction
+core links its same portable synthetic QA against the target C runtime as a
+separate ELF; it does not call any native provider. The consolidated smoke also links the same seven
 portable sources and QA as a separate ELF; it does not depend on the native
 provider adapters. The combined parts/dispatch fixture links its synthetic
 QA with the two existing portable core objects, ordinary target C/pthread
@@ -190,6 +195,13 @@ console, or run the native fixtures.
   size mismatch latches refusal; ambiguous results retain the adapter and
   session. Local retirement does not close the file or confirm remote release.
   See [borrowed reader contract](sr_file/README.md).
+- **Boot/session transaction:** same serialized owner; caller-owned typed
+  prepare, parse, app start, drain and retire callbacks. A step calls at most
+  one callback, with at most eight calls per stage and a 40-event ownership
+  journal. Known failures select reverse rollback of confirmed obligations;
+  ambiguous results retain the context without automatic cleanup. Local
+  retirement does not certify remote release. This is a generic application
+  transaction, not an engine bootstrap. See [boot contract](boot/README.md).
 - **Consolidated smoke:** records integration-stage outcomes only after actual
   synthetic QA checks return. The expected injected provider faults pass only
   if their quarantine and shutdown checks pass. Assertion failure, cancellation

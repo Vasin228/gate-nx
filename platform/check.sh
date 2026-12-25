@@ -32,7 +32,7 @@ else
     fi
 fi
 
-for module in input audio save app perf parts budget diag_journal dispatch session_reader sr_file; do
+for module in input audio save app perf parts budget diag_journal dispatch session_reader sr_file boot; do
     src="$root/$module"
     if [ "$mode" != link ]; then
         exe="$out/qa_$module"
@@ -166,6 +166,27 @@ for module in input audio save app perf parts budget diag_journal dispatch sessi
             exit 1
         fi
         printf '%s: native link passed (synthetic QA and inert typed API references, not executed)\n' "$module"
+        continue
+    fi
+
+    # Boot/session transaction: portable synthetic callback QA, no native provider.
+    if [ "$module" = boot ]; then
+        for stem in gx_boot qa_boot; do
+            "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+                -fdata-sections -D__SWITCH__ "-I$nx/include" \
+                -c "$src/$stem.c" -o "$out/$stem.o"
+        done
+        lib="$out/libgx_boot.a"
+        "$ar" rcsD "$lib" "$out/gx_boot.o"
+        elf="$out/boot-link-only.elf"
+        "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+            "$out/qa_boot.o" "$lib" "-L$nx/lib" -lnx -o "$elf"
+        unresolved=$("$nm" -u "$elf")
+        if [ -n "$unresolved" ]; then
+            printf '%s: unexpected undefined symbols:\n%s\n' "$module" "$unresolved" >&2
+            exit 1
+        fi
+        printf '%s: native link passed (synthetic QA, not executed)\n' "$module"
         continue
     fi
 
