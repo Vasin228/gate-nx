@@ -223,3 +223,29 @@ else
     fi
     printf 'smoke: native link passed (synthetic QA, not executed)\n'
 fi
+
+# Owned multipart + dispatch integration: only the two existing portable cores.
+src="$root/dispatch"
+if [ "$mode" != link ]; then
+    exe="$out/qa_parts_dispatch"
+    "$cc" -std=c11 -Wall -Wextra -Werror -pedantic -pthread "$@" \
+        "-I$root/parts" "-I$root/dispatch" \
+        "$root/parts/gx_parts.c" "$src/gx_dispatch.c" \
+        "$src/qa_parts_dispatch.c" -o "$exe"
+    "$exe"
+else
+    "$cc" "$@" -std=c11 -Wall -Wextra -Werror -O2 -ffunction-sections \
+        -fdata-sections -D__SWITCH__ "-I$nx/include" \
+        "-I$root/parts" "-I$root/dispatch" \
+        -c "$src/qa_parts_dispatch.c" -o "$out/qa_parts_dispatch.o"
+    elf="$out/parts-dispatch-link-only.elf"
+    "$cc" "$@" "-specs=$nx/switch.specs" -Wl,--no-relax,--no-undefined \
+        "$out/qa_parts_dispatch.o" "$out/gx_parts.o" "$out/gx_dispatch.o" \
+        "-L$nx/lib" -lnx -o "$elf"
+    unresolved=$("$nm" -u "$elf")
+    if [ -n "$unresolved" ]; then
+        printf 'parts-dispatch: unexpected undefined symbols:\n%s\n' "$unresolved" >&2
+        exit 1
+    fi
+    printf 'parts-dispatch: native link passed (synthetic QA, not executed)\n'
+fi
