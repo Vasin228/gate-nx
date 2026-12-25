@@ -3,8 +3,9 @@
 A standalone, project-authored homebrew diagnostic for the ordinary healthy
 deko3d render/present/exit path. It is not Abiotic Factor, a port milestone
 proving the original engine runs, or proof of the strict P5 runtime admission
-gate. Its ARM64 ELF and NRO have been built offline; **hardware behavior is
-not verified**.
+gate. Its ARM64 ELF and NRO have been built; **a visible colored triangle
+on a physical Switch was confirmed by a screenshot from the project owner**.
+Normal exit, robustness and FPS remain unverified.
 
 No original game files, copied game shaders, real saves, SDK sources,
 generated shader binaries, or NRO are distributed here. The two GLSL shaders
@@ -85,8 +86,9 @@ embedding. It is not a loader for arbitrary shaders or game data.
   hang/abort during normal synchronous teardown. Internal queue mappings,
   physical retirement/release, and abnormal terminal ordering are not
   independently established.
-- No hardware run, screen output, measured FPS, original game or
-  save compatibility is claimed by this diagnostic source/build.
+- The owner-provided screenshot confirms visible triangle output from a
+  hardware run. It does not confirm normal exit, frame counts, measured FPS,
+  original game execution or save compatibility.
 
 The previously verified diagnostic is a separate ordinary example;
 its existence does not lift the port's strict runtime gate. Review
