@@ -51,6 +51,11 @@ _GPR_INFO: Dict[int, Tuple[int, int, bool]] = {
     R.R15: (15, 64, False), R.R15D: (15, 32, False), R.R15W: (15, 16, False), R.R15L: (15, 8, False),
 }
 
+# Map iced_x86 XMM register -> slot 0..15
+_XMM_INFO: Dict[int, int] = {
+    getattr(R, f"XMM{i}"): i for i in range(16)
+}
+
 # Memory operand size in bits by iced_x86 MemorySize enum name suffix
 _MEM_BITS = {
     "UINT8": 8, "INT8": 8,
@@ -92,6 +97,8 @@ class FunctionLifter:
         self._iat_calls: Set[Tuple[int, str]] = set()
         self._data_rvas: Set[int] = set()
         self._unsupported: List[Tuple[int, str]] = []
+        self._helpers: Set[str] = set()
+        self._tail_trampolines: List[Tuple[str, int]] = []
 
     def _new(self, prefix: str = "t") -> str:
         self._tmp += 1
@@ -99,6 +106,21 @@ class FunctionLifter:
 
     def _emit(self, line: str) -> None:
         self._lines.append(line)
+
+    def _xmm_ptr(self, slot: int) -> str:
+        p = self._new("xp")
+        self._emit(f"  {p} = getelementptr inbounds %GateCpu, ptr %cpu, i32 0, i32 5, i32 {slot}")
+        return p
+
+    def _load_xmm(self, reg: int) -> str:
+        p = self._xmm_ptr(_XMM_INFO[reg])
+        v = self._new("xv")
+        self._emit(f"  {v} = load <2 x i64>, ptr {p}, align 8")
+        return v
+
+    def _store_xmm(self, reg: int, val: str) -> None:
+        p = self._xmm_ptr(_XMM_INFO[reg])
+        self._emit(f"  store <2 x i64> {val}, ptr {p}, align 8")
 
     def _gpr_ptr(self, slot: int) -> str:
         p = self._new("rp")
@@ -453,6 +475,8 @@ class FunctionLifter:
         self._iat_calls = set()
         self._data_rvas = set()
         self._unsupported = []
+        self._helpers = set()
+        self._tail_trampolines = []
 
         end_rva = start_rva + len(code)
         dec = Decoder(64, code, ip=self.base + start_rva)
@@ -505,6 +529,11 @@ class FunctionLifter:
                 else:
                     self._emit("  ret void")
 
+        for lbl, tgt in self._tail_trampolines:
+            self._emit(f"{lbl}:")
+            self._emit(f"  call void @fn_{tgt:x}(ptr %cpu)")
+            self._emit("  ret void")
+
         self._emit("}")
         return LiftedFunction(
             rva=start_rva,
@@ -521,7 +550,22 @@ class FunctionLifter:
         m = ins.mnemonic
         cc = ins.condition_code
 
-        if m in (M.NOP, M.ENDBR64, M.FNOP):
+        if m in (M.NOP, M.ENDBR64, M.FNOP, M.PREFETCHW):
+            return False
+
+        if m in (M.INT, M.INT3):
+            self._emit("  call void @llvm.trap()")
+            self._emit("  unreachable")
+            return True
+
+        if m == M.CPUID:
+            self._helpers.add("__gate_cpuid")
+            self._emit("  call void @__gate_cpuid(ptr %cpu)")
+            return False
+
+        if m == M.XGETBV:
+            self._helpers.add("__gate_xgetbv")
+            self._emit("  call void @__gate_xgetbv(ptr %cpu)")
             return False
 
         if m == M.RET:
@@ -551,11 +595,12 @@ class FunctionLifter:
                     # Real Win64 IAT thunk: callee returns cleanly without touching %cpu RSP
                     self._emit(f"  call void @{sym}(ptr %cpu)")
                     return False
-            self._unsupported.append((irva, f"call_indirect:{ins}"))
-            self._emit(f"  ; UNSUPPORTED 0x{irva:x}: {ins}")
-            self._emit("  call void @llvm.trap()")
-            self._emit("  unreachable")
-            return True
+            # Indirect call (e.g. CFG dispatch pointer or vtable slot)
+            tgt_val, _ = self._read_op(ins, 0, 64)
+            self._helpers.add("__gate_call_indirect")
+            self._push64("0")
+            self._emit(f"  call void @__gate_call_indirect(ptr %cpu, i64 {tgt_val})")
+            return False
 
         if m == M.JMP:
             if ins.op_kind(0) == O.NEAR_BRANCH64:
@@ -568,10 +613,19 @@ class FunctionLifter:
                     self._emit(f"  call void @fn_{tgt:x}(ptr %cpu)")
                     self._emit("  ret void")
                 return True
-            self._unsupported.append((irva, f"jmp_indirect:{ins}"))
-            self._emit(f"  ; UNSUPPORTED 0x{irva:x}: {ins}")
-            self._emit("  call void @llvm.trap()")
-            self._emit("  unreachable")
+            if ins.op_kind(0) == O.MEMORY and ins.is_ip_rel_memory_operand:
+                iat_rva = ins.ip_rel_memory_address - self.base
+                iat_name = self.iat_map.get(iat_rva)
+                if iat_name:
+                    sym = "iat_" + sanitize_symbol(iat_name)
+                    self._iat_calls.add((iat_rva, sym))
+                    self._emit(f"  call void @{sym}(ptr %cpu)")
+                    self._emit("  ret void")
+                    return True
+            tgt_val, _ = self._read_op(ins, 0, 64)
+            self._helpers.add("__gate_call_indirect")
+            self._emit(f"  call void @__gate_call_indirect(ptr %cpu, i64 {tgt_val})")
+            self._emit("  ret void")
             return True
 
         if m in (M.JE, M.JNE, M.JB, M.JAE, M.JBE, M.JA, M.JL, M.JGE, M.JLE, M.JG, M.JS, M.JNS, M.JO, M.JNO):
@@ -580,10 +634,21 @@ class FunctionLifter:
             if fn_start <= tgt < fn_end and fn_start <= nxt < fn_end:
                 self._emit(f"  br i1 {cond}, label %bb_{tgt:x}, label %bb_{nxt:x}")
                 return True
-            self._unsupported.append((irva, f"jcc_outside:{ins}"))
-            self._emit(f"  ; UNSUPPORTED 0x{irva:x}: {ins}")
-            self._emit("  call void @llvm.trap()")
-            self._emit("  unreachable")
+            if fn_start <= nxt < fn_end:
+                # Conditional tail-jump outside function bounds
+                self._direct_calls.add(tgt)
+                tlbl = f"jt_{irva:x}_{tgt:x}"
+                self._tail_trampolines.append((tlbl, tgt))
+                self._emit(f"  br i1 {cond}, label %{tlbl}, label %bb_{nxt:x}")
+                return True
+            # Last instruction in slice/function: branch to external tail or fallthrough return
+            self._direct_calls.add(tgt)
+            tlbl = f"jt_{irva:x}_{tgt:x}"
+            self._tail_trampolines.append((tlbl, tgt))
+            flbl = f"jfall_{irva:x}"
+            self._emit(f"  br i1 {cond}, label %{tlbl}, label %{flbl}")
+            self._emit(f"{flbl}:")
+            self._emit("  ret void")
             return True
 
         if m == M.PUSH:
@@ -795,6 +860,224 @@ class FunctionLifter:
             self._store_reg(R.RAX, self._sext(eax, 32, 64), 64)
             return False
 
+        if m == M.SBB:
+            bits = self._op_bits(ins, 0)
+            a, _ = self._read_op(ins, 0, bits)
+            b, _ = self._read_op(ins, 1, bits)
+            cf = self._load_flag(3)
+            cfb = self._zext(cf, 1, bits)
+            t = self._new("sbbt")
+            r = self._new("sbb")
+            self._emit(f"  {t} = sub i{bits} {a}, {b}")
+            self._emit(f"  {r} = sub i{bits} {t}, {cfb}")
+            # Borrow if a < b or (a == b && cf)
+            c1 = self._new("sc1")
+            eq = self._new("seq")
+            c2 = self._new("sc2")
+            ncf = self._new("sncf")
+            zf = self._new("zf")
+            sf = self._new("sf")
+            self._emit(f"  {c1} = icmp ult i{bits} {a}, {b}")
+            self._emit(f"  {eq} = icmp eq i{bits} {a}, {b}")
+            self._emit(f"  {c2} = and i1 {eq}, {cf}")
+            self._emit(f"  {ncf} = or i1 {c1}, {c2}")
+            self._emit(f"  {zf} = icmp eq i{bits} {r}, 0")
+            self._emit(f"  {sf} = icmp slt i{bits} {r}, 0")
+            self._store_flag(1, zf)
+            self._store_flag(2, sf)
+            self._store_flag(3, ncf)
+            self._write_op(ins, 0, r, bits)
+            return False
+
+        if m == M.BT:
+            bits = self._op_bits(ins, 0)
+            val, _ = self._read_op(ins, 0, bits)
+            bit, _ = self._read_op(ins, 1, bits)
+            mask = bits - 1
+            bm = self._new("bm")
+            sh = self._new("bsh")
+            cf = self._new("bcf")
+            self._emit(f"  {bm} = and i{bits} {bit}, {mask}")
+            self._emit(f"  {sh} = lshr i{bits} {val}, {bm}")
+            self._emit(f"  {cf} = trunc i{bits} {sh} to i1")
+            self._store_flag(3, cf)
+            return False
+
+        if m == M.BSR:
+            bits = self._op_bits(ins, 0)
+            src, _ = self._read_op(ins, 1, bits)
+            zf = self._new("zf")
+            self._emit(f"  {zf} = icmp eq i{bits} {src}, 0")
+            self._store_flag(1, zf)
+            lz = self._new("lz")
+            idx = self._new("bsr")
+            old, _ = self._read_op(ins, 0, bits)
+            res = self._new("bsrr")
+            self._emit(f"  {lz} = call i{bits} @llvm.ctlz.i{bits}(i{bits} {src}, i1 false)")
+            self._emit(f"  {idx} = sub i{bits} {bits - 1}, {lz}")
+            self._emit(f"  {res} = select i1 {zf}, i{bits} {old}, i{bits} {idx}")
+            self._write_op(ins, 0, res, bits)
+            return False
+
+        if m == M.CMPXCHG:
+            bits = self._op_bits(ins, 0)
+            acc_reg = {8: R.AL, 16: R.AX, 32: R.EAX, 64: R.RAX}[bits]
+            cmpv, _ = self._load_reg(acc_reg)
+            newv, _ = self._read_op(ins, 1, bits)
+            if ins.op_kind(0) == O.MEMORY:
+                ptr, _ = self._eff_addr(ins)
+                pair = self._new("cx")
+                old = self._new("cxo")
+                ok = self._new("cxs")
+                self._emit(f"  {pair} = cmpxchg ptr {ptr}, i{bits} {cmpv}, i{bits} {newv} acq_rel acquire")
+                self._emit(f"  {old} = extractvalue {{ i{bits}, i1 }} {pair}, 0")
+                self._emit(f"  {ok} = extractvalue {{ i{bits}, i1 }} {pair}, 1")
+                self._store_flag(1, ok)
+                # Update accumulator on mismatch
+                nacc = self._new("cxa")
+                self._emit(f"  {nacc} = select i1 {ok}, i{bits} {cmpv}, i{bits} {old}")
+                self._store_reg(acc_reg, nacc, bits)
+                return False
+            dst, _ = self._read_op(ins, 0, bits)
+            ok = self._new("cxs")
+            self._emit(f"  {ok} = icmp eq i{bits} {cmpv}, {dst}")
+            self._store_flag(1, ok)
+            nd = self._new("cxd")
+            na = self._new("cxa")
+            self._emit(f"  {nd} = select i1 {ok}, i{bits} {newv}, i{bits} {dst}")
+            self._emit(f"  {na} = select i1 {ok}, i{bits} {cmpv}, i{bits} {dst}")
+            self._write_op(ins, 0, nd, bits)
+            self._store_reg(acc_reg, na, bits)
+            return False
+
+        if m == M.XADD:
+            bits = self._op_bits(ins, 0)
+            src, _ = self._read_op(ins, 1, bits)
+            if ins.op_kind(0) == O.MEMORY:
+                ptr, _ = self._eff_addr(ins)
+                old = self._new("xa")
+                self._emit(f"  {old} = atomicrmw add ptr {ptr}, i{bits} {src} acq_rel")
+                self._write_op(ins, 1, old, bits)
+                sm = self._new("xas")
+                self._emit(f"  {sm} = add i{bits} {old}, {src}")
+                self._set_flags_add(old, src, sm, bits)
+                return False
+            dst, _ = self._read_op(ins, 0, bits)
+            sm = self._new("xas")
+            self._emit(f"  {sm} = add i{bits} {dst}, {src}")
+            self._write_op(ins, 0, sm, bits)
+            self._write_op(ins, 1, dst, bits)
+            self._set_flags_add(dst, src, sm, bits)
+            return False
+
+        if m == M.XCHG:
+            bits = self._op_bits(ins, 0)
+            if ins.op_kind(0) == O.MEMORY:
+                ptr, _ = self._eff_addr(ins)
+                src, _ = self._read_op(ins, 1, bits)
+                old = self._new("xg")
+                self._emit(f"  {old} = atomicrmw xchg ptr {ptr}, i{bits} {src} acq_rel")
+                self._write_op(ins, 1, old, bits)
+                return False
+            if ins.op_kind(1) == O.MEMORY:
+                ptr, _ = self._eff_addr(ins)
+                src, _ = self._read_op(ins, 0, bits)
+                old = self._new("xg")
+                self._emit(f"  {old} = atomicrmw xchg ptr {ptr}, i{bits} {src} acq_rel")
+                self._write_op(ins, 0, old, bits)
+                return False
+            a, _ = self._read_op(ins, 0, bits)
+            b, _ = self._read_op(ins, 1, bits)
+            self._write_op(ins, 0, b, bits)
+            self._write_op(ins, 1, a, bits)
+            return False
+
+        if m == M.XORPS:
+            dst_r = ins.op_register(0)
+            if ins.op_kind(1) == O.REGISTER:
+                src_r = ins.op_register(1)
+                if dst_r == src_r:
+                    self._store_xmm(dst_r, "zeroinitializer")
+                    return False
+                a = self._load_xmm(dst_r)
+                b = self._load_xmm(src_r)
+            else:
+                a = self._load_xmm(dst_r)
+                ptr, _ = self._eff_addr(ins)
+                b = self._new("xl")
+                self._emit(f"  {b} = load <2 x i64>, ptr {ptr}, align 1")
+            r = self._new("xr")
+            self._emit(f"  {r} = xor <2 x i64> {a}, {b}")
+            self._store_xmm(dst_r, r)
+            return False
+
+        if m == M.MOVSS:
+            if ins.op_kind(0) == O.REGISTER and ins.op_kind(1) == O.MEMORY:
+                ptr, _ = self._eff_addr(ins)
+                f32 = self._new("fs")
+                i32v = self._new("fi")
+                self._emit(f"  {f32} = load i32, ptr {ptr}, align 1")
+                self._emit(f"  {i32v} = zext i32 {f32} to i64")
+                vec = self._new("fv")
+                self._emit(f"  {vec} = insertelement <2 x i64> zeroinitializer, i64 {i32v}, i32 0")
+                self._store_xmm(ins.op_register(0), vec)
+                return False
+            if ins.op_kind(0) == O.MEMORY and ins.op_kind(1) == O.REGISTER:
+                vec = self._load_xmm(ins.op_register(1))
+                lo = self._new("fl")
+                i32v = self._new("fi")
+                ptr, _ = self._eff_addr(ins)
+                self._emit(f"  {lo} = extractelement <2 x i64> {vec}, i32 0")
+                self._emit(f"  {i32v} = trunc i64 {lo} to i32")
+                self._emit(f"  store i32 {i32v}, ptr {ptr}, align 1")
+                return False
+            if ins.op_kind(0) == O.REGISTER and ins.op_kind(1) == O.REGISTER:
+                dv = self._load_xmm(ins.op_register(0))
+                sv = self._load_xmm(ins.op_register(1))
+                dl = self._new("dl")
+                sl = self._new("sl")
+                dhi = self._new("dh")
+                sl32 = self._new("sm")
+                merged = self._new("mg")
+                nv = self._new("nv")
+                self._emit(f"  {dl} = extractelement <2 x i64> {dv}, i32 0")
+                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {dhi} = and i64 {dl}, -4294967296")
+                self._emit(f"  {sl32} = and i64 {sl}, 4294967295")
+                self._emit(f"  {merged} = or i64 {dhi}, {sl32}")
+                self._emit(f"  {nv} = insertelement <2 x i64> {dv}, i64 {merged}, i32 0")
+                self._store_xmm(ins.op_register(0), nv)
+                return False
+
+        if m == M.MOVUPS:
+            if ins.op_kind(0) == O.REGISTER and ins.op_kind(1) == O.MEMORY:
+                ptr, _ = self._eff_addr(ins)
+                v = self._new("mu")
+                self._emit(f"  {v} = load <2 x i64>, ptr {ptr}, align 1")
+                self._store_xmm(ins.op_register(0), v)
+                return False
+            if ins.op_kind(0) == O.MEMORY and ins.op_kind(1) == O.REGISTER:
+                ptr, _ = self._eff_addr(ins)
+                v = self._load_xmm(ins.op_register(1))
+                self._emit(f"  store <2 x i64> {v}, ptr {ptr}, align 1")
+                return False
+            if ins.op_kind(0) == O.REGISTER and ins.op_kind(1) == O.REGISTER:
+                self._store_xmm(ins.op_register(0), self._load_xmm(ins.op_register(1)))
+                return False
+
+        if m == M.CVTSI2SD:
+            dst_r = ins.op_register(0)
+            src, sb = self._read_op(ins, 1)
+            fval = self._new("f64")
+            bits64 = self._new("fb")
+            dv = self._load_xmm(dst_r)
+            nv = self._new("nv")
+            self._emit(f"  {fval} = sitofp i{sb} {src} to double")
+            self._emit(f"  {bits64} = bitcast double {fval} to i64")
+            self._emit(f"  {nv} = insertelement <2 x i64> {dv}, i64 {bits64}, i32 0")
+            self._store_xmm(dst_r, nv)
+            return False
+
         self._unsupported.append((irva, str(ins)))
         self._emit(f"  ; UNSUPPORTED 0x{irva:x}: {ins}")
         self._emit("  call void @llvm.trap()")
@@ -811,9 +1094,11 @@ def build_module_ir(
     """Assemble complete self-contained LLVM IR module for a cohort of lifted functions."""
     lines: List[str] = [
         f'target triple = "{target_triple}"',
-        "%GateCpu = type { [16 x i64], i8, i8, i8, i8 }",
+        "%GateCpu = type { [16 x i64], i8, i8, i8, i8, [16 x <2 x i64>] }",
         "",
         "declare void @llvm.trap() noreturn nounwind",
+        "declare i32 @llvm.ctlz.i32(i32, i1 immarg) nounwind readnone",
+        "declare i64 @llvm.ctlz.i64(i64, i1 immarg) nounwind readnone",
         "declare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)",
         "declare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)",
         "declare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)",
@@ -826,6 +1111,9 @@ def build_module_ir(
         "declare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)",
         "declare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)",
         "declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)",
+        "declare void @__gate_call_indirect(ptr %cpu, i64 %target)",
+        "declare void @__gate_cpuid(ptr %cpu)",
+        "declare void @__gate_xgetbv(ptr %cpu)",
         "",
     ]
 

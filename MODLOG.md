@@ -65,5 +65,15 @@
   - `private/p2-lifter-cookie/nx-verify/cookie-startup.elf`: `2,937,344 B`, SHA-256 `de86e5c2d4bc01f5d12a371d7ffada61a727f5e59e08a76946b7ba1bf875aafb`
   - `private/p2-lifter-cookie/nx-verify/gate-nx-cookie-proof-NOT-GAME.nro`: `208,952 B`, SHA-256 `918e8ca7d76990a5eabebfedece3c9b01fd86bf0e9df73ce32f716286acf02e2` (not yet deployed — Switch busy).
 
+## 2026-12-26 — Lifter Expansion to 45/46 Clean Startup Closure (`8,317 B` x64 → `60,024 B` AArch64)
+- Extended `tools/lifter/ir_lifter.py` with real LLVM IR lowering for: indirect calls/tail-jumps (`@__gate_call_indirect`, IAT tail-jump fast path), conditional outside tail-jumps, `lock cmpxchg`, `lock xadd`, `xchg`, `sbb`, `bt`, `bsr` (`llvm.ctlz`), `int`/`int3` (`llvm.trap`), `prefetchw`, `cpuid`/`xgetbv` runtime helpers, and XMM register bank (`xmm[16][2]` appended to `%GateCpu` / `gx_gate_cpu` preserving all existing offsets) with `xorps`, `movss`, `movups`, `cvtsi2sd`.
+- **Whole-closure lift (depth 2 from `PE entry` `0x684a950`, `__security_init_cookie` `0x685409c`, `__scrt_common_main_seh` `0x684a7dc`, `WinMain` `0x3ec0b00`)**:
+  - `46` complete `.pdata` functions, `8,317 B` original x86-64 code
+  - **`45 / 46` clean (`97.8%`), only `1` unsupported instruction remaining across all 46 functions** (up from `17/44` clean and `75` unsupported)
+  - Passed `opt -passes=verify,mem2reg,instcombine,simplifycfg` and compiled via `llc -mtriple=aarch64-none-elf -mcpu=cortex-a57 -mattr=+reserve-x18 -relocation-model=pic -O2`
+  - `private/p2-lifter-closure-d2/closure_aarch64.o`: `60,024 B`, SHA-256 `36e653b954855f68fb8ffce3d2959a41a5031ef5cb4990868444b3261b814e89`
+- Re-verified `tools/lifter/test_lifter.py` (**PASS**) and `platform/win32_compat/qa_win32_compat.c` (**PASS**).
+- Switch not touched (unavailable).
+
 ### Next Step
-- Run `gate-nx-cookie-proof-NOT-GAME.nro` on Switch when free; add CFG indirect-dispatch thunk (`__guard_dispatch_icall_fptr`) to `ir_lifter.py` and lift the 19 direct callees of `fn_684a7dc` (`__scrt_common_main_seh`) toward `WinMain` (`0x3ec0b00`).
+- Implement the remaining 21 Win32 startup IAT imports in `platform/win32_compat/` (SRW locks, `GetCommandLineW`, `GetModuleHandleW`, `GetStartupInfoW`, `IsProcessorFeaturePresent`, `CommandLineToArgvW`, etc.) plus `@__gate_cpuid`, `@__gate_xgetbv`, and `@__gate_call_indirect` dispatch table; then run `gate-nx-cookie-proof-NOT-GAME.nro` on Switch when available.

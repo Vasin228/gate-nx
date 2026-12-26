@@ -16,6 +16,7 @@ typedef struct gx_gate_cpu {
     uint8_t sf;
     uint8_t cf;
     uint8_t of;
+    uint64_t xmm[16][2];
 } gx_gate_cpu;
 
 enum {
