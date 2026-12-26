@@ -7,11 +7,15 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 
 MODULE=Path(__file__).resolve().parent
 PLATFORM=MODULE.parent
+TITLE="GATE-nx AppRenderer (NOT GAME)"
+AUTHOR="GATE-nx"
+VERSION="0.1.0"
 
 def require(ok,msg):
     if not ok: raise SystemExit(msg)
@@ -22,6 +26,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True,help="fresh link output directory")
     p.add_argument("--shader-input-dir",type=Path,help="exact project-owned DKSH outputs accepted by renderer/build.py")
+    p.add_argument("--package-nro",action="store_true",help="also package linked ELF as an offline diagnostic NRO (not deployed or run)")
     a=p.parse_args()
     devkit=os.environ.get("DEVKITPRO")
     require(devkit,"Missing installed official DEVKITPRO; native link refused before creating output.")
@@ -31,7 +36,10 @@ def main():
     di=Path(os.environ.get("DEKO3D_INCLUDE",str(nx/"include"))).resolve()
     dl=Path(os.environ.get("DEKO3D_LIB",str(nx/"lib"/"libdeko3d.a"))).resolve()
     gcc=exe(a64/"bin","aarch64-none-elf-gcc");cxx=exe(a64/"bin","aarch64-none-elf-g++");nm=exe(a64/"bin","aarch64-none-elf-nm")
-    for f in (gcc,cxx,nm,specs,nx/"include"/"switch.h",nx/"lib"/"libnx.a",di/"deko3d.h",dl):
+    nacptool=exe(sdk/"tools"/"bin","nacptool");elf2nro=exe(sdk/"tools"/"bin","elf2nro")
+    prereqs=[gcc,cxx,nm,specs,nx/"include"/"switch.h",nx/"lib"/"libnx.a",di/"deko3d.h",dl]
+    if a.package_nro:prereqs+=[nacptool,elf2nro]
+    for f in prereqs:
         require(f.is_file(),"Missing installed official prerequisite: "+str(f))
     src=[PLATFORM/n for n in ("app/gx_app.c","input/gx_input.c","input/gx_input_nx.c",
        "audio/gx_audio.c","audio/gx_audio_nx.c","renderer/gx_render_contract.c","renderer/gx_renderer_nx.c")]
@@ -51,7 +59,7 @@ def main():
     run(cmd)
     require((shader/"gx_surface_shaders.h").is_file(),"Missing verified own shader output")
     inc=["-I"+str(PLATFORM/n) for n in ("app","input","audio","save","renderer")]
-    inc+=["-I"+str(MODULE),"-I"+str(nx/"include"),"-I"+str(di),"-I"+str(shader)]
+    inc+=["-I"+str(MODULE),"-I"+str(di),"-I"+str(nx/"include"),"-I"+str(shader)]
     arch=["-march=armv8-a","-mtune=cortex-a57","-mno-outline-atomics","-mtp=soft","-fPIC","-ftls-model=local-exec","-ffixed-x18"]
     flags=[*arch,"-std=c11","-O2","-Wall","-Wextra","-Werror","-ffunction-sections","-fdata-sections","-D__SWITCH__",*inc]
     obj=[]
@@ -61,6 +69,19 @@ def main():
     run([cxx,*arch,"-specs="+str(specs),"-Wl,--no-relax,--gc-sections,--no-undefined",*obj,dl,"-L"+str(nx/"lib"),"-lnx","-o",elf])
     require(not run([nm,"-u",elf],True).strip(),"ELF has unresolved symbols")
     print("LINK ONLY:",elf.name,elf.stat().st_size,hashlib.sha256(elf.read_bytes()).hexdigest())
+    if a.package_nro:
+        nacp=out/"control.nacp"
+        nro=out/"gate-nx-own-app-renderer-NOT-GAME.nro"
+        run([nacptool,"--create",TITLE,AUTHOR,VERSION,nacp])
+        run([elf2nro,elf,nro,"--nacp="+str(nacp)])
+        b=nro.read_bytes()
+        require(len(b)>=128 and b[16:20]==b"NRO0","Malformed NRO.")
+        total=struct.unpack_from("<I",b,24)[0]
+        require(total>=128 and total+56<=len(b) and b[total:total+4]==b"ASET","Missing expected NRO assets header.")
+        ver,io,iz,no,nz,ro,rz=struct.unpack_from("<I6Q",b,total+4)
+        require(ver==0 and iz==rz==0 and no==56 and nz==0x4000 and total+no+nz==len(b)
+                and b[total+no:total+no+nz]==nacp.read_bytes(),"Unexpected NRO assets.")
+        print("OFFLINE NRO:",nro.name,len(b),hashlib.sha256(b).hexdigest())
 
 if __name__=="__main__":
     main()

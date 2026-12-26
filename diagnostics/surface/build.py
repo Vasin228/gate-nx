@@ -105,7 +105,7 @@ def package(out, env):
     nro = out / "gate-nx-own-surface-NOT-GAME.nro"
     run([gcc, *arch, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
          "-ffunction-sections", "-fdata-sections", "-D__SWITCH__",
-         "-I" + str(nx / "include"), "-I" + str(deko_include), "-I" + str(out),
+         "-I" + str(deko_include), "-I" + str(nx / "include"), "-I" + str(out),
          "-c", ROOT / "ordinary_surface.c", "-o", obj], out, env)
     run([cxx, *arch, "-specs=" + str(specs),
          "-Wl,--no-relax,--gc-sections,--no-undefined", obj, deko_lib,

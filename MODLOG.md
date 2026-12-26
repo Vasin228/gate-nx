@@ -1,0 +1,52 @@
+# GATE-nx MODLOG (`gate-nx`, base `e7ae6a8`)
+
+## 2026-12-26 — Workspace Consolidation & First Stock ARM64 Link of `app_renderer`
+
+### Context
+- Recovered repo state after Codex subscription ended. Dots (`aeon`/`orbit`, thread `6b2d4158-bec0-83eb-8534-98ad763721b9`) cloud chat transcripts are not stored locally; latest local Codex rollouts end 2026-12-24.
+- Cloned canonical `https://github.com/Vasin228/gate-nx` (`e7ae6a8`) into single working directory `D:\Anti\gate-nx`.
+- Existing local P1/P2 private artifacts remain intact in `D:\Anti\GATE-nx-native-P1-20261224\private` (150 batches through `p5-renderer-component-v1`, 2026-12-25 23:58).
+
+### Verified Baseline (WSL Ubuntu 24.04)
+- `platform/check.sh host` (LF copy): PASS (all 12 modules + smoke 3/3 + parts-dispatch). Note: Windows checkout adds CRLF to `platform/check.sh`, causing `set: Illegal option -` under POSIX `sh`.
+- `platform/check.sh link` (LF copy): PASS (14/14 ARM64 link-only ELFs, 0 unresolved).
+- `platform/renderer/check_host.py`: PASS.
+- `platform/app_renderer/check_host.py`: PASS (synthetic provider + binder compile-only).
+- `platform/fixture_snapshot/check.py`: PASS (17/17 cases).
+
+### Root Cause & Fix
+- WSL `/opt/devkitpro` packages `deko3d 0.5.0-1` (Nov 2023), which lacks `dkImageFormatGetFlags` and `DkImageFormatFlags_IsDepth` added prior to pinned commit `373bfd43d8b2d805fa2eb7d406dbb823032df958`.
+- Built official `fincs/dekotools` (meson/ninja) and pinned `deko3d 373bfd43` locally into gitignored `build/deko3d-373bfd43-dist/` (`libdeko3d.a` SHA-256 `20fe75048932ef09efbe0bb173791d5c59fe08bb0f1c8a8517c70a9b5251c7ed`), leaving `/opt/devkitpro` untouched.
+- Fixed real include-order bug in 3 build scripts so `DEKO3D_INCLUDE` precedes `$DEVKITPRO/libnx/include` (previously GCC always picked the older packaged `deko3d.h` even when `DEKO3D_INCLUDE` was set):
+  - `platform/renderer/build.py`
+  - `platform/app_renderer/build_native.py`
+  - `diagnostics/surface/build.py`
+
+### Build Proof (devkitA64 GCC 15.2.0, libnx 4.12.0, deko3d `373bfd43`, UAM 1.1.0)
+- `vert` DKSH: `88741430d202f7e1270ef12bcbc2fd4e081fb7a18e927203cae962dfda1eb1d4` (exact pin match)
+- `frag` DKSH: `aba7bd6f1b74ab302ef81e4e1090e59d1df797b277a16ca14cdb89e209bf32e0` (exact pin match)
+- `build/renderer-native-1798281417/libgx_renderer.a`: `29,476 B`, SHA-256 `0e6808dddd926e5fa80916d5a674d102e411f85ba38c22013dd30f0ca681db75`
+- `build/renderer-native-1798281417/gx-renderer-own-consumer-link-only.elf`: `3,996,256 B`, SHA-256 `fb3d05a256d6c5860154bb31574915d02488ef6285599b65662dbb3be78f34dd` (0 unresolved)
+- `build/app-renderer-native-1798281417/gx-app-renderer-own-consumer-link-only.elf`: `4,129,376 B`, SHA-256 `6b072ba991f69902139a6d1c3ab0c279c1648b0792018ca1cefc16e71bc38072` (first ARM64 link of `app_renderer`, 0 warnings, 0 unresolved)
+- `build/surface-native-1798281417/gate-nx-own-surface-NOT-GAME.nro`: `184,376 B`, SHA-256 `c6838ce056151eea0ee759872c207103509ea7b5afe6488f462e5504a53344df` (0 unresolved)
+- Note: devkitA64 15.2.0 differs from Codex's 16.2.0 reference build, so binary SHA-256 values differ while shader DKSH hashes match identically.
+
+### Do Not Repeat
+- Do not run `platform/renderer/build.py`, `platform/app_renderer/build_native.py`, or `diagnostics/surface/build.py` against WSL's packaged `deko3d 0.5.0-1` without setting `DEKO3D_INCLUDE` and `DEKO3D_LIB` to `build/deko3d-373bfd43-dist`.
+- Do not run `wsl bash -s` with CRLF stdin or run `platform/check.sh` with CRLF line endings.
+
+### Hardware Run — `diagnostics/surface` (`2026-12-26`, Switch FW `23.6.0` / 4IFIR)
+- Uploaded `build/surface-native-1798281417/gate-nx-own-surface-NOT-GAME.nro` (`184,376 B`, SHA-256 `c6838ce056151eea0ee759872c207103509ea7b5afe6488f462e5504a53344df`) to `sdmc:/switch/gate-nx-own-surface-NOT-GAME.nro` and verified remote SHA-256 match.
+- Launched via Title Override (`010021c000b6a000`, `hbmenu 3.6.1-nvn`). Note: `/process/launch_nro` returned `pmshellLaunchProgram failed: 0xf5800a08` on this setup; manual `R+A` Title Override into `hbmenu` works.
+- **Visual PASS**: dark background, warm orange/amber front 3D panel (drawn first) cleanly occluding cyan/blue rear 3D panel (drawn last) via real `ZF32` depth test/write; crisp 8x8 checker+gradient `64x64 RGBA8` block-linear texture upload; 60 Hz (`GPU 16% @ 461 MHz`, `CPU 12% @ 816 MHz`, `39 C`).
+- **Normal exit PASS**: returned cleanly to `hbmenu` (`pid 144`, `MEM` back to `1599/2047 MBs`) after the 600-frame cap / `+` exit with zero new Atmosphère crash reports (latest report on SD is from `2026-12-25`, predating this run).
+
+### Hardware Run — `platform/app_renderer` (`2026-12-26`, Switch FW `23.6.0` / 4IFIR)
+- Added optional `--package-nro` flag to `platform/app_renderer/build_native.py` (default link-only behavior preserved; verifies `NRO0`/`ASET`/`NACP`).
+- Built `build/app-renderer-nro-1798284292/gx-app-renderer-own-consumer-link-only.elf` (`4,129,376 B`, SHA-256 `6b072ba991f69902139a6d1c3ab0c279c1648b0792018ca1cefc16e71bc38072` — bit-identical to previous build) and `build/app-renderer-nro-1798284292/gate-nx-own-app-renderer-NOT-GAME.nro` (`208,952 B`, SHA-256 `3a3be10af0e352ba4ca0678eec736663a56158fd84c70d516e28407e61fd77b9`).
+- Uploaded to `sdmc:/switch/gate-nx-own-app-renderer-NOT-GAME.nro`, verified remote SHA-256 match, launched via Title Override (`010021c000b6a000`, `hbmenu 3.6.1-nvn`).
+- **Visual PASS**: warm orange front triangle (`z=0.25`) cleanly occluding cyan rear triangle (`z=0.65`) with crisp `16x24 RGBA8` checker/gradient texture via `ZF32` depth test/write; 60 Hz (`GPU 13% @ 461 MHz`, `CPU 14% @ 816 MHz`, `38 C`).
+- **Clean Lifecycle Exit PASS**: automatically retired `libgx_renderer.a`, `gx_audio_nx`, and `gx_input_nx` after 180 frames back to `hbmenu` (`pid 145`) with zero new Atmosphère crash reports (latest remains `01798160335_010021c000b6a000.log` from `2026-12-25 00:58:55Z`).
+
+### Next Step
+- Commit and optionally push verified build-order fix + `--package-nro` + hardware docs to `Vasin228/gate-nx`, then advance the native port core: P2 static compiler / engine-startup dependency closure using `D:\Anti\GATE-nx-native-P1-20261224\private`.

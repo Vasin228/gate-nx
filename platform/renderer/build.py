@@ -97,7 +97,7 @@ def package(out, env):
             "-fPIC", "-ftls-model=local-exec", "-ffixed-x18"]
     flags = [*arch, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
              "-ffunction-sections", "-fdata-sections", "-D__SWITCH__",
-             "-I" + str(nx / "include"), "-I" + str(deko_include), "-I" + str(out)]
+             "-I" + str(deko_include), "-I" + str(nx / "include"), "-I" + str(out)]
     names = ("gx_render_contract", "gx_renderer_nx", "own_consumer")
     objects = [out / (n+".o") for n in names]
     for n,obj in zip(names,objects):
