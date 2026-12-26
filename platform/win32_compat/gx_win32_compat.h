@@ -68,7 +68,13 @@ void iat_KERNEL32_dll_AcquireSRWLockExclusive(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_ReleaseSRWLockExclusive(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_SleepConditionVariableSRW(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_WakeAllConditionVariable(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_InitializeCriticalSection(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_EnterCriticalSection(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_LeaveCriticalSection(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_SetCriticalSectionSpinCount(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_DeleteCriticalSection(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_TlsGetValue(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_TlsSetValue(gx_gate_cpu *cpu);
 
 void iat_KERNEL32_dll_GetCommandLineW(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_GetModuleHandleW(gx_gate_cpu *cpu);
@@ -87,7 +93,9 @@ void iat_KERNEL32_dll_RtlVirtualUnwind(gx_gate_cpu *cpu);
 void iat_SHELL32_dll_CommandLineToArgvW(gx_gate_cpu *cpu);
 void iat_USER32_dll_PostQuitMessage(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_runtime_l1_1_0_dll__set_invalid_parameter_handler(gx_gate_cpu *cpu);
+void iat_api_ms_win_crt_stdio_l1_1_0_dll___stdio_common_vswprintf(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_string_l1_1_0_dll_iswspace(gx_gate_cpu *cpu);
+void iat_api_ms_win_crt_utility_l1_1_0_dll_srand(gx_gate_cpu *cpu);
 
 #ifdef __cplusplus
 }

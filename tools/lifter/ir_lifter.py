@@ -774,6 +774,31 @@ class FunctionLifter:
             return False
 
         if m == M.IMUL:
+            if ins.op_count == 1:
+                bits = self._op_bits(ins, 0)
+                src, _ = self._read_op(ins, 0, bits)
+                acc_r = {8: R.AL, 16: R.AX, 32: R.EAX, 64: R.RAX}[bits]
+                hi_r = {8: R.AH, 16: R.DX, 32: R.EDX, 64: R.RDX}[bits]
+                acc, _ = self._load_reg(acc_r)
+                wbits = bits * 2
+                a_w = self._sext(acc, bits, wbits)
+                b_w = self._sext(src, bits, wbits)
+                prod = self._new("imp")
+                lo = self._new("iml")
+                hi_s = self._new("imhs")
+                hi = self._new("imh")
+                ov = self._new("imof")
+                self._emit(f"  {prod} = mul i{wbits} {a_w}, {b_w}")
+                self._emit(f"  {lo} = trunc i{wbits} {prod} to i{bits}")
+                self._emit(f"  {hi_s} = lshr i{wbits} {prod}, {bits}")
+                self._emit(f"  {hi} = trunc i{wbits} {hi_s} to i{bits}")
+                lo_sx = self._sext(lo, bits, wbits)
+                self._emit(f"  {ov} = icmp ne i{wbits} {prod}, {lo_sx}")
+                self._store_reg(acc_r, lo, bits)
+                self._store_reg(hi_r, hi, bits)
+                self._store_flag(3, ov)
+                self._store_flag(4, ov)
+                return False
             if ins.op_count == 2:
                 bits = self._op_bits(ins, 0)
                 a, _ = self._read_op(ins, 0, bits)
@@ -1065,7 +1090,7 @@ class FunctionLifter:
                 self._store_xmm(ins.op_register(0), self._load_xmm(ins.op_register(1)))
                 return False
 
-        if m in (M.MULSD, M.ADDSD):
+        if m in (M.MULSD, M.ADDSD, M.SUBSD, M.DIVSD):
             dst_r = ins.op_register(0)
             dv = self._load_xmm(dst_r)
             dl = self._new("dl")
@@ -1082,7 +1107,7 @@ class FunctionLifter:
                 ptr, _ = self._eff_addr(ins)
                 sf = self._new("sf")
                 self._emit(f"  {sf} = load double, ptr {ptr}, align 1")
-            fop = "fmul" if m == M.MULSD else "fadd"
+            fop = {M.MULSD: "fmul", M.ADDSD: "fadd", M.SUBSD: "fsub", M.DIVSD: "fdiv"}[m]
             pr = self._new("fm")
             pb = self._new("fb")
             nv = self._new("nv")
@@ -1117,6 +1142,41 @@ class FunctionLifter:
                 self._emit(f"  {nv} = insertelement <2 x i64> {dv}, i64 {lo}, i32 0")
                 self._store_xmm(ins.op_register(0), nv)
                 return False
+
+        if m == M.MOVD:
+            if ins.op_kind(0) == O.REGISTER and ins.op_register(0) in _XMM_INFO:
+                v32, _ = self._read_op(ins, 1, 32)
+                v64 = self._zext(v32, 32, 64)
+                vec = self._new("mdv")
+                self._emit(f"  {vec} = insertelement <2 x i64> zeroinitializer, i64 {v64}, i32 0")
+                self._store_xmm(ins.op_register(0), vec)
+                return False
+            if ins.op_kind(1) == O.REGISTER and ins.op_register(1) in _XMM_INFO:
+                vec = self._load_xmm(ins.op_register(1))
+                lo = self._new("md")
+                v32 = self._new("md32")
+                self._emit(f"  {lo} = extractelement <2 x i64> {vec}, i32 0")
+                self._emit(f"  {v32} = trunc i64 {lo} to i32")
+                self._write_op(ins, 0, v32, 32)
+                return False
+
+        if m == M.MOVSB and ins.has_rep_prefix:
+            dst_i, _ = self._load_reg(R.RDI)
+            src_i, _ = self._load_reg(R.RSI)
+            cnt, _ = self._load_reg(R.RCX)
+            dp = self._new("mdp")
+            sp = self._new("msp")
+            nd = self._new("mnd")
+            ns = self._new("mns")
+            self._emit(f"  {dp} = inttoptr i64 {dst_i} to ptr")
+            self._emit(f"  {sp} = inttoptr i64 {src_i} to ptr")
+            self._emit(f"  call void @llvm.memmove.p0.p0.i64(ptr {dp}, ptr {sp}, i64 {cnt}, i1 false)")
+            self._emit(f"  {nd} = add i64 {dst_i}, {cnt}")
+            self._emit(f"  {ns} = add i64 {src_i}, {cnt}")
+            self._store_reg(R.RDI, nd, 64)
+            self._store_reg(R.RSI, ns, 64)
+            self._store_reg(R.RCX, "0", 64)
+            return False
 
         if m == M.MOVQ:
             if ins.op_kind(0) == O.REGISTER and ins.op_register(0) in _GPR_INFO and ins.op_kind(1) == O.REGISTER and ins.op_register(1) in _XMM_INFO:
@@ -1295,6 +1355,7 @@ def build_module_ir(
         "%GateCpu = type { [16 x i64], i8, i8, i8, i8, [16 x <2 x i64>] }",
         "",
         "declare void @llvm.trap() noreturn nounwind",
+        "declare void @llvm.memmove.p0.p0.i64(ptr nocapture, ptr nocapture readonly, i64, i1 immarg) argmemonly nounwind",
         "declare i32 @llvm.ctlz.i32(i32, i1 immarg) nounwind readnone",
         "declare i64 @llvm.ctlz.i64(i64, i1 immarg) nounwind readnone",
         "declare i32 @llvm.fshl.i32(i32, i32, i32) nounwind readnone",

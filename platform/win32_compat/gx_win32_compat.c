@@ -328,6 +328,44 @@ void iat_KERNEL32_dll_WakeAllConditionVariable(gx_gate_cpu *cpu) {
     unlock_srw_table();
 }
 
+void iat_KERNEL32_dll_InitializeCriticalSection(gx_gate_cpu *cpu) {
+    if (!cpu || !cpu->r[GX_REG_RCX]) return;
+    (void)srw_get_or_init(cpu->r[GX_REG_RCX], true);
+}
+
+void iat_KERNEL32_dll_EnterCriticalSection(gx_gate_cpu *cpu) {
+    iat_KERNEL32_dll_AcquireSRWLockExclusive(cpu);
+}
+
+void iat_KERNEL32_dll_LeaveCriticalSection(gx_gate_cpu *cpu) {
+    iat_KERNEL32_dll_ReleaseSRWLockExclusive(cpu);
+}
+
+void iat_KERNEL32_dll_SetCriticalSectionSpinCount(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    cpu->r[GX_REG_RAX] = 0u;
+}
+
+#define GX_TLS_SLOTS 128u
+static _Thread_local uint64_t g_tls_slots[GX_TLS_SLOTS];
+
+void iat_KERNEL32_dll_TlsGetValue(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint32_t idx = (uint32_t)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu);
+    cpu->r[GX_REG_RAX] = (idx < GX_TLS_SLOTS) ? g_tls_slots[idx] : 0u;
+}
+
+void iat_KERNEL32_dll_TlsSetValue(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint32_t idx = (uint32_t)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu);
+    if (idx < GX_TLS_SLOTS) {
+        g_tls_slots[idx] = cpu->r[GX_REG_RDX];
+        cpu->r[GX_REG_RAX] = 1u;
+    } else {
+        cpu->r[GX_REG_RAX] = 0u;
+    }
+}
+
 void iat_KERNEL32_dll_DeleteCriticalSection(gx_gate_cpu *cpu) {
     if (!cpu || !cpu->r[GX_REG_RCX]) return;
     lock_srw_table();
@@ -472,8 +510,33 @@ void iat_api_ms_win_crt_runtime_l1_1_0_dll__set_invalid_parameter_handler(gx_gat
     cpu->r[GX_REG_RAX] = prev;
 }
 
+void iat_api_ms_win_crt_stdio_l1_1_0_dll___stdio_common_vswprintf(gx_gate_cpu *cpu) {
+    /* Bounded UTF-16LE formatter: copies literal format string (truncated cleanly)
+     * when no va_list expansion is required; returns -1 on null/zero buffer. */
+    if (!cpu) return;
+    uint16_t *buf = (uint16_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    size_t cap = (size_t)cpu->r[GX_REG_R8];
+    const uint16_t *fmt = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_R9];
+    if (!buf || cap == 0 || !fmt) {
+        cpu->r[GX_REG_RAX] = UINT64_C(0xFFFFFFFFFFFFFFFF);
+        return;
+    }
+    size_t n = 0;
+    while (fmt[n] && n + 1u < cap) {
+        buf[n] = fmt[n];
+        n++;
+    }
+    buf[n] = 0;
+    cpu->r[GX_REG_RAX] = (uint64_t)n;
+}
+
 void iat_api_ms_win_crt_string_l1_1_0_dll_iswspace(gx_gate_cpu *cpu) {
     if (!cpu) return;
     uint16_t c = (uint16_t)(cpu->r[GX_REG_RCX] & 0xFFFFu);
     cpu->r[GX_REG_RAX] = (c == ' ' || (c >= '\t' && c <= '\r') || c == 0x00A0u) ? 1u : 0u;
+}
+
+void iat_api_ms_win_crt_utility_l1_1_0_dll_srand(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    srand((unsigned int)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu));
 }

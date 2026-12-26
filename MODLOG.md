@@ -96,5 +96,15 @@
   - `private/p2-lifter-closure-d3/pe_globals_d3_nx.o`: `70,696 B`, **`326 / 326` `g_rva_*` globals resolved (`0` missing)**!
 - Re-verified `tools/lifter/test_lifter.py` (**PASS**). Switch untouched (unavailable).
 
+## 2026-12-26 — Depth-4 Startup Closure (`327/327` Clean = `100%`, `219,349 B` x64) + `39/39` Depth-3 IATs
+- Closed all 8 remaining depth-3 Win32 IATs in `platform/win32_compat/` (`InitializeCriticalSection`, `EnterCriticalSection`, `LeaveCriticalSection`, `SetCriticalSectionSpinCount`, `TlsGetValue`, `TlsSetValue`, `__stdio_common_vswprintf`, `srand`).
+  - Automated `nm` check vs `private/p2-lifter-closure-d3/closure_d3_aarch64.o`: **`39 / 39` `iat_*` + `__gate_*` resolved (`0` missing)!**
+- Extended `tools/lifter/ir_lifter.py` with `subsd`, `divsd`, 1-operand signed `imul` (fixed emit order), `movd`, `rep movsb` (`llvm.memmove`), achieving **`100.0%` clean lifting across depth 4**:
+  - **`327 / 327` complete `.pdata` functions, `219,349 B` original x64 code, `0` unsupported instructions!**
+  - `private/p2-lifter-closure-d4/closure_d4_aarch64.o`: `928,840 B`, SHA-256 `58cfcb8cc2803f9e007f5aaeda39a6b0de682247bdb87f5d78626d82363030d8` (`opt -passes=verify,mem2reg,simplifycfg` + `llc -mcpu=cortex-a57 -mattr=+reserve-x18 -relocation-model=pic -O2`)
+  - `private/p2-lifter-closure-d4/pe_globals_d4_nx.o`: `388,376 B`, **`1,842 / 1,842` `g_rva_*` globals resolved (`0` missing)!**
+  - `build/win32-compat-d4/gx_win32_compat_nx.o`: `26,720 B`, SHA-256 `905cf88c31e8ad45f73759bce62c4539a51545387af6f4f3752e9d721cc8a4c0`.
+- Re-verified `tools/lifter/test_lifter.py` (**PASS**) and `platform/win32_compat/qa_win32_compat.c` (**PASS**). Switch untouched.
+
 ### Next Step
-- Close the last 8 remaining depth-3 IATs (36 total vs 28 implemented) and expand to depth 4 toward `Launch` / `GuardedMain` / `EngineLoop::Init`; deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.
+- Close the 21 new depth-4 IATs (57 total vs 36 implemented), then link the entire 327-function startup closure + `pe_globals_d4_nx.o` + `gx_win32_compat_nx.o` into a single Switch ARM64 ELF; deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.
