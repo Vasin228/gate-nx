@@ -1103,3 +1103,44 @@ void iat_api_ms_win_crt_string_l1_1_0_dll_iswalpha(gx_gate_cpu *cpu) {
     uint16_t c = (uint16_t)(cpu->r[GX_REG_RCX] & 0xFFFFu);
     cpu->r[GX_REG_RAX] = ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) ? 1u : 0u;
 }
+
+void iat_KERNEL32_dll_FormatMessageW(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint32_t flags = (uint32_t)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu);
+    uint32_t msg_id = (uint32_t)(cpu->r[GX_REG_R8] & 0xFFFFFFFFu);
+    uint64_t buf_arg = *(const uint64_t *)(uintptr_t)(cpu->r[GX_REG_RSP] + 0x28u);
+    uint32_t nsize = *(const uint32_t *)(uintptr_t)(cpu->r[GX_REG_RSP] + 0x30u);
+    char ascii[64];
+    int n = snprintf(ascii, sizeof(ascii), "Win32 error %u", msg_id);
+    if (n <= 0 || !buf_arg) { cpu->r[GX_REG_RAX] = 0u; return; }
+    size_t len = (size_t)n;
+    if (flags & 0x100u) { /* FORMAT_MESSAGE_ALLOCATE_BUFFER */
+        uint16_t *out = (uint16_t *)malloc((len + 1u) * sizeof(uint16_t));
+        if (!out) { cpu->r[GX_REG_RAX] = 0u; return; }
+        for (size_t i = 0; i < len; i++) out[i] = (uint16_t)(unsigned char)ascii[i];
+        out[len] = 0u;
+        *(uint64_t *)(uintptr_t)buf_arg = (uint64_t)(uintptr_t)out;
+        cpu->r[GX_REG_RAX] = (uint64_t)len;
+        return;
+    }
+    uint16_t *dst = (uint16_t *)(uintptr_t)buf_arg;
+    if (nsize == 0u) { cpu->r[GX_REG_RAX] = 0u; return; }
+    size_t copy = (len < (size_t)(nsize - 1u)) ? len : (size_t)(nsize - 1u);
+    for (size_t i = 0; i < copy; i++) dst[i] = (uint16_t)(unsigned char)ascii[i];
+    dst[copy] = 0u;
+    cpu->r[GX_REG_RAX] = (uint64_t)copy;
+}
+
+void iat_USER32_dll_SystemParametersInfoW(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint32_t action = (uint32_t)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu);
+    uint64_t pv = cpu->r[GX_REG_R8];
+    if (action == 0x0030u && pv) { /* SPI_GETWORKAREA: 1280x720 */
+        int32_t rect[4] = { 0, 0, 1280, 720 };
+        memcpy((void *)(uintptr_t)pv, rect, sizeof(rect));
+        cpu->r[GX_REG_RAX] = 1u;
+        return;
+    }
+    g_last_error = 120u; /* ERROR_CALL_NOT_IMPLEMENTED */
+    cpu->r[GX_REG_RAX] = 0u;
+}

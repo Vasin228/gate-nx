@@ -124,6 +124,7 @@ void iat_KERNEL32_dll_RtlVirtualUnwind(gx_gate_cpu *cpu);
 
 void iat_ADVAPI32_dll_GetUserNameW(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_AcquireSRWLockShared(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_FormatMessageW(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_ReleaseSRWLockShared(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_GetEnvironmentVariableW(gx_gate_cpu *cpu);
 void iat_OLEAUT32_dll__2(gx_gate_cpu *cpu);
@@ -132,6 +133,7 @@ void iat_OLEAUT32_dll__200(gx_gate_cpu *cpu);
 void iat_SHELL32_dll_CommandLineToArgvW(gx_gate_cpu *cpu);
 void iat_USER32_dll_GetSystemMetrics(gx_gate_cpu *cpu);
 void iat_USER32_dll_PostQuitMessage(gx_gate_cpu *cpu);
+void iat_USER32_dll_SystemParametersInfoW(gx_gate_cpu *cpu);
 void iat_WINMM_dll_timeBeginPeriod(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_convert_l1_1_0_dll__wtof(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_convert_l1_1_0_dll__wtoi(gx_gate_cpu *cpu);
