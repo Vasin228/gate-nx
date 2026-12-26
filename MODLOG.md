@@ -222,3 +222,15 @@
   - `private/p2-lifter-closure-d10/host-trace/leaves_d10_linux.o`: `57,792 B`, SHA-256 `4396b75adecfe5b3264bf970578a1e5ae68f73280e348020694a15ccd7b035f7`
 - **Next architectural step:** Replace isolated 64 B `g_rva_*` arrays with a contiguous mapped PE `.data`/`.rdata` image so adjacent-global arithmetic and `.CRT$XIA`..`.CRT$XCZ` constructor tables initialize UE5 singletons cleanly before `WinMain`.
 - Switch untouched (unavailable).
+
+## 2026-12-26 — Real Nintendo Switch Hardware PASS: Lifted UE5 `__security_init_cookie` (`fn_685409c`)
+- Connected to Switch (`192.168.0.10:4150`, `sys-autopilot v1.7.7`, FW `23.6.0` / 4IFIR, battery `43%`).
+- Initial Title Override run (`010021c000b6a000`, `hbmenu 3.6.1-nvn`) crashed cleanly with a diagnostic report (`01798292706_010021c000b6a000.log`): `Data Abort` at `0x4d4e46a008` (8 bytes past Horizon OS stack top `0x4d4e46a000`).
+  - **Root cause:** `entry_cookie_nx.c` placed `RSP` at `stack + sizeof(stack) - 16`, leaving only 16 bytes of Win64 shadow/home space above `RSP`. MSVC's prologue `mov [rsp+18h], rbx` wrote 8 bytes past the stack guard page.
+  - **Fix:** reserve 128 bytes of Win64 shadow space (`stack + sizeof(stack) - 0x80`).
+- Rebuilt & re-deployed `private/p2-lifter-cookie/nx-verify/gate-nx-cookie-proof-NOT-GAME.nro` (`208,952 B`, `2026-12-26 18:46:14`, SHA-256 `fe9004d5ce85194cea44f703b652e571530b52056a05ff49ff7a9d41d56ef622`, remote SHA-256 verified exact match).
+- **Hardware Result (`pid 147`, Title Override `010021c000b6a000`) — PASS:**
+  - `cookie     = 0x00003064f18c89a9`
+  - `complement = 0xffffcf9b0e737656` (exact bitwise `~cookie`, 48-bit masked, non-sentinel, real Horizon OS time/PID/TID/QPC entropy)
+  - `result     = PASS`
+  - Clean `+` exit back to `hbmenu 3.6.1-nvn` (`shot_07_cookie_pass.jpg`, `shot_08_exit.jpg`).
