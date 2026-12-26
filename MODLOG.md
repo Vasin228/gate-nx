@@ -204,3 +204,21 @@
   - Automated `nm` check vs `private/p2-lifter-closure-d10/closure_d10_aarch64.o`: **`97 / 97` `iat_*` + `__gate_*` + `4,186 / 4,186` `g_rva_*` resolved (`0` missing)!**
   - Linked unified ARM64 ELF (`private/p2-lifter-closure-d10/closure-d10-unified-link-only.elf`, `4,820,504 B`, SHA-256 `f80c84202748ef20aeb03d58bdd27492f9be342a2a3ec7f548e60d342dda0891`) with explicit fail-loud `abort()` traps for the **380** unlifted depth-11 `fn_*` boundary callees.
 - Switch untouched (unavailable).
+
+## 2026-12-26 — Live Host Execution Inside Real UE5 `WinMain` (`__gate_teb_base` + 119 Win32 IATs + 181 Leaf Thunks)
+- Built real host execution tracer (`private/p2-lifter-closure-d10/host-trace/run_d10_bt`) executing unmodified lifted `AbioticFactor-Win64-Shipping.exe` startup from `fn_684a950` (`PE entry`).
+- Classified the 380 depth-11 boundary symbols: **181** were no-`.pdata` Win64 leaf functions / MSVC IAT thunks (`jmp [rip + __imp_*]`), **106** mid-`.pdata`, **93** new `.pdata` starts. Lifted all **181** leaf thunks (`178/181` clean = `98.3%`, `7,899 B`).
+- Implemented the **22** newly revealed leaf CRT/Win32 IAT thunks in `platform/win32_compat/` (`OutputDebugStringW`, `SwitchToThread`, `VirtualAlloc`, `SHGetKnownFolderPath` -> `E_NOTIMPL`, `_set_purecall_handler`, `memcpy`, `memmove`, `memset`, `wcschr`, `wcsstr`, `WaitOnAddress`, `_aligned_malloc`, `_aligned_free`, `_register_onexit_function`, `_crt_atexit`, `_cexit`, `exit`, `_exit`, `_get_narrow_winmain_command_line`, `_initterm`, `_initterm_e`, `_register_thread_local_exe_atexit_callback`) -> **`119 / 119` Win32 IATs** verified on host + ARM64 (`devkitA64 GCC 15.2.0`, `-Wall -Wextra -Werror`, `memalign` on Switch).
+- Added real thread-local Win64 TEB support (`__gate_teb_base()` in `platform/win32_compat/` + `segment_prefix == R.GS` lowering in `tools/lifter/ir_lifter.py`, wiring **122** real `gs:[...]` accesses across depth 10):
+  - Populated `NtTib.StackBase` (`+0x08`), `NtTib.StackLimit` (`+0x10`), `NtTib.Self` (`+0x30`), `ClientId` (`+0x40`/`+0x48`), and `ThreadLocalStoragePointer` (`+0x58` backed by thread-local `g_win64_tls_block[0x4000]`).
+- **Verified Live Host Trace Progression** (`fn_684a950` entry):
+  1. Initial run: passed `fn_684a950` -> `fn_685409c` -> `fn_684a7dc`, hit leaf `fn_b9c1f0` (`mov al, 1; ret`).
+  2. After lifting 181 leaf thunks + 22 IATs: hit `fn_6849a84` (`mov rax, gs:[30h]`).
+  3. After adding TEB `Self` (`gs:[0x30]`): **entered real UE5 `WinMain` (`fn_3ec0b00`)** -> `fn_3eb8200` -> `fn_3eb7450` -> `fn_3eb70e0` -> hit `fn_108fdb0` (`mov rax, gs:[58h]`).
+  4. After adding TEB `ThreadLocalStoragePointer` (`gs:[0x58]`): **passed `fn_108fdb0`**, reached `fn_109c400` (`[rbx+0x10]` null because singleton pointer at `[0x148a2a718]` is uninitialized under isolated 64 B `g_rva_*` slots).
+- Rebuilt artifacts:
+  - `private/p2-lifter-closure-d10/closure_d10_aarch64.o`: `2,505,024 B`, SHA-256 `ae4a8d773b64d5620558b03fea23b7f59a1b8fff4b47a5c36c113f4b7db78302`
+  - `private/p2-lifter-closure-d10/host-trace/closure_d10_linux.o`: `2,546,448 B`, SHA-256 `d68f61d1db1a2d7ff76e568c9a2843950246d77207cc71c3acd2d7a84e1d5059`
+  - `private/p2-lifter-closure-d10/host-trace/leaves_d10_linux.o`: `57,792 B`, SHA-256 `4396b75adecfe5b3264bf970578a1e5ae68f73280e348020694a15ccd7b035f7`
+- **Next architectural step:** Replace isolated 64 B `g_rva_*` arrays with a contiguous mapped PE `.data`/`.rdata` image so adjacent-global arithmetic and `.CRT$XIA`..`.CRT$XCZ` constructor tables initialize UE5 singletons cleanly before `WinMain`.
+- Switch untouched (unavailable).

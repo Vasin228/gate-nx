@@ -6,6 +6,7 @@
 #include <time.h>
 
 #if defined(__SWITCH__)
+#include <malloc.h>
 #include <switch.h>
 #else
 #include <errno.h>
@@ -154,6 +155,35 @@ void __gate_xgetbv(gx_gate_cpu *cpu) {
     if (!cpu) return;
     cpu->r[GX_REG_RAX] = 0u;
     cpu->r[GX_REG_RDX] = 0u;
+}
+
+static _Thread_local uint8_t g_win64_teb[0x100];
+static _Thread_local uint8_t g_win64_tls_block[0x4000];
+static _Thread_local uint64_t g_win64_tls_array[8];
+static _Thread_local bool g_win64_teb_init = false;
+
+uint64_t __gate_teb_base(void) {
+    if (!g_win64_teb_init) {
+        memset(g_win64_teb, 0, sizeof(g_win64_teb));
+        memset(g_win64_tls_block, 0, sizeof(g_win64_tls_block));
+        for (size_t i = 0; i < 8u; i++) {
+            g_win64_tls_array[i] = (uint64_t)(uintptr_t)g_win64_tls_block;
+        }
+        uint64_t self = (uint64_t)(uintptr_t)g_win64_teb;
+        uint64_t tls_ptr = (uint64_t)(uintptr_t)g_win64_tls_array;
+        uint64_t stack_base = (uint64_t)(uintptr_t)&self;
+        uint64_t stack_limit = (stack_base > UINT64_C(0x100000)) ? (stack_base - UINT64_C(0x100000)) : 0u;
+        memcpy(g_win64_teb + 0x08u, &stack_base, 8u);  /* NtTib.StackBase */
+        memcpy(g_win64_teb + 0x10u, &stack_limit, 8u); /* NtTib.StackLimit */
+        memcpy(g_win64_teb + 0x30u, &self, 8u);        /* NtTib.Self (gs:[0x30]) */
+        uint32_t pid = gx_win32_current_process_id();
+        uint32_t tid = gx_win32_current_thread_id();
+        memcpy(g_win64_teb + 0x40u, &pid, 4u);         /* ClientId.UniqueProcess */
+        memcpy(g_win64_teb + 0x48u, &tid, 4u);         /* ClientId.UniqueThread */
+        memcpy(g_win64_teb + 0x58u, &tls_ptr, 8u);     /* ThreadLocalStoragePointer (gs:[0x58]) */
+        g_win64_teb_init = true;
+    }
+    return (uint64_t)(uintptr_t)g_win64_teb;
 }
 
 uint64_t gx_win32_filetime_utc_100ns(void) {
@@ -1196,4 +1226,238 @@ void iat_api_ms_win_crt_string_l1_1_0_dll_iswdigit(gx_gate_cpu *cpu) {
     if (!cpu) return;
     uint16_t c = (uint16_t)(cpu->r[GX_REG_RCX] & 0xFFFFu);
     cpu->r[GX_REG_RAX] = (c >= '0' && c <= '9') ? 1u : 0u;
+}
+
+static uint64_t g_purecall_handler = 0u;
+static uint64_t g_tls_atexit_cb = 0u;
+static uint64_t g_atexit_fns[256];
+static uint32_t g_atexit_count = 0u;
+static const char g_narrow_cmdline[] = "gate-nx";
+
+void iat_KERNEL32_dll_OutputDebugStringW(gx_gate_cpu *cpu) {
+    if (!cpu || !cpu->r[GX_REG_RCX]) return;
+    const uint16_t *ws = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    char buf[512] = {0};
+    gx_utf16_to_ascii(ws, buf, sizeof(buf));
+    fprintf(stderr, "[ODS] %s", buf);
+}
+
+void iat_KERNEL32_dll_SwitchToThread(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+#if defined(__SWITCH__)
+    svcSleepThread(0);
+#else
+    struct timespec z = {0, 0};
+    nanosleep(&z, NULL);
+#endif
+    cpu->r[GX_REG_RAX] = 1u;
+}
+
+void iat_KERNEL32_dll_VirtualAlloc(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint64_t addr = cpu->r[GX_REG_RCX];
+    size_t sz = (size_t)cpu->r[GX_REG_RDX];
+    if (addr != 0u && sz != 0u) {
+        cpu->r[GX_REG_RAX] = addr;
+        return;
+    }
+    if (sz == 0u) sz = 4096u;
+    size_t aligned = (sz + 4095u) & ~(size_t)4095u;
+    void *p = NULL;
+#if defined(__SWITCH__)
+    p = memalign(4096u, aligned);
+    if (!p) {
+#else
+    if (posix_memalign(&p, 4096u, aligned) != 0 || !p) {
+#endif
+        cpu->r[GX_REG_RAX] = 0u;
+        return;
+    }
+    memset(p, 0, aligned);
+    cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)p;
+}
+
+void iat_SHELL32_dll_SHGetKnownFolderPath(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint64_t *pp = (uint64_t *)(uintptr_t)cpu->r[GX_REG_R9];
+    if (pp) *pp = 0u;
+    cpu->r[GX_REG_RAX] = UINT64_C(0x80004001); /* E_NOTIMPL */
+}
+
+void iat_VCRUNTIME140_dll__set_purecall_handler(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint64_t prev = g_purecall_handler;
+    g_purecall_handler = cpu->r[GX_REG_RCX];
+    cpu->r[GX_REG_RAX] = prev;
+}
+
+void iat_VCRUNTIME140_dll_memcpy(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    void *dst = (void *)(uintptr_t)cpu->r[GX_REG_RCX];
+    const void *src = (const void *)(uintptr_t)cpu->r[GX_REG_RDX];
+    size_t n = (size_t)cpu->r[GX_REG_R8];
+    if (dst && src && n) memcpy(dst, src, n);
+    cpu->r[GX_REG_RAX] = cpu->r[GX_REG_RCX];
+}
+
+void iat_VCRUNTIME140_dll_memmove(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    void *dst = (void *)(uintptr_t)cpu->r[GX_REG_RCX];
+    const void *src = (const void *)(uintptr_t)cpu->r[GX_REG_RDX];
+    size_t n = (size_t)cpu->r[GX_REG_R8];
+    if (dst && src && n) memmove(dst, src, n);
+    cpu->r[GX_REG_RAX] = cpu->r[GX_REG_RCX];
+}
+
+void iat_VCRUNTIME140_dll_memset(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    void *dst = (void *)(uintptr_t)cpu->r[GX_REG_RCX];
+    int c = (int)(cpu->r[GX_REG_RDX] & 0xFFu);
+    size_t n = (size_t)cpu->r[GX_REG_R8];
+    if (dst && n) memset(dst, c, n);
+    cpu->r[GX_REG_RAX] = cpu->r[GX_REG_RCX];
+}
+
+void iat_VCRUNTIME140_dll_wcschr(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    const uint16_t *s = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    uint16_t ch = (uint16_t)(cpu->r[GX_REG_RDX] & 0xFFFFu);
+    if (!s) { cpu->r[GX_REG_RAX] = 0u; return; }
+    for (;; s++) {
+        if (*s == ch) { cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)s; return; }
+        if (*s == 0u) break;
+    }
+    cpu->r[GX_REG_RAX] = 0u;
+}
+
+void iat_VCRUNTIME140_dll_wcsstr(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    const uint16_t *hay = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    const uint16_t *ndl = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    if (!hay || !ndl) { cpu->r[GX_REG_RAX] = 0u; return; }
+    if (ndl[0] == 0u) { cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)hay; return; }
+    for (; *hay; hay++) {
+        size_t i = 0u;
+        while (ndl[i] && hay[i] == ndl[i]) i++;
+        if (ndl[i] == 0u) { cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)hay; return; }
+    }
+    cpu->r[GX_REG_RAX] = 0u;
+}
+
+void iat_api_ms_win_core_synch_l1_2_0_dll_WaitOnAddress(gx_gate_cpu *cpu) {
+    if (!cpu || !cpu->r[GX_REG_RCX] || !cpu->r[GX_REG_RDX]) {
+        if (cpu) cpu->r[GX_REG_RAX] = 0u;
+        return;
+    }
+    size_t sz = (size_t)cpu->r[GX_REG_R8];
+    uint32_t ms = (uint32_t)(cpu->r[GX_REG_R9] & 0xFFFFFFFFu);
+    if (memcmp((const void *)(uintptr_t)cpu->r[GX_REG_RCX],
+               (const void *)(uintptr_t)cpu->r[GX_REG_RDX], sz) != 0) {
+        cpu->r[GX_REG_RAX] = 1u;
+        return;
+    }
+    gx_win32_sleep_ms(ms == 0xFFFFFFFFu ? 1u : ms);
+    cpu->r[GX_REG_RAX] = 1u;
+}
+
+void iat_api_ms_win_crt_heap_l1_1_0_dll__aligned_malloc(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    size_t sz = (size_t)cpu->r[GX_REG_RCX];
+    size_t al = (size_t)cpu->r[GX_REG_RDX];
+    if (al < sizeof(void *)) al = sizeof(void *);
+    void *p = NULL;
+#if defined(__SWITCH__)
+    p = memalign(al, sz ? sz : 1u);
+    if (!p) { cpu->r[GX_REG_RAX] = 0u; return; }
+#else
+    if (posix_memalign(&p, al, sz ? sz : 1u) != 0) { cpu->r[GX_REG_RAX] = 0u; return; }
+#endif
+    cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)p;
+}
+
+void iat_api_ms_win_crt_heap_l1_1_0_dll__aligned_free(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    free((void *)(uintptr_t)cpu->r[GX_REG_RCX]);
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__register_onexit_function(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint64_t fn = cpu->r[GX_REG_RDX];
+    if (fn && g_atexit_count < 256u) {
+        g_atexit_fns[g_atexit_count++] = fn;
+        cpu->r[GX_REG_RAX] = 0u;
+    } else {
+        cpu->r[GX_REG_RAX] = UINT64_C(0xFFFFFFFFFFFFFFFF);
+    }
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__crt_atexit(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint64_t fn = cpu->r[GX_REG_RCX];
+    if (fn && g_atexit_count < 256u) {
+        g_atexit_fns[g_atexit_count++] = fn;
+        cpu->r[GX_REG_RAX] = 0u;
+    } else {
+        cpu->r[GX_REG_RAX] = UINT64_C(0xFFFFFFFFFFFFFFFF);
+    }
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__cexit(gx_gate_cpu *cpu) {
+    while (g_atexit_count > 0u) {
+        uint64_t fn = g_atexit_fns[--g_atexit_count];
+        if (fn && cpu) __gate_call_indirect(cpu, fn);
+    }
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll_exit(gx_gate_cpu *cpu) {
+    int code = cpu ? (int)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu) : 0;
+    iat_api_ms_win_crt_runtime_l1_1_0_dll__cexit(cpu);
+#if defined(__SWITCH__)
+    diagAbortWithResult(MAKERESULT(Module_Libnx, (u32)(code ? code : 1)));
+#else
+    _Exit(code);
+#endif
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__exit(gx_gate_cpu *cpu) {
+    int code = cpu ? (int)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu) : 0;
+#if defined(__SWITCH__)
+    diagAbortWithResult(MAKERESULT(Module_Libnx, (u32)(code ? code : 1)));
+#else
+    _Exit(code);
+#endif
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__get_narrow_winmain_command_line(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)g_narrow_cmdline;
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__initterm(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    const uint64_t *first = (const uint64_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    const uint64_t *last = (const uint64_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    if (!first || !last) return;
+    for (; first < last; first++) {
+        if (*first) __gate_call_indirect(cpu, *first);
+    }
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__initterm_e(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    const uint64_t *first = (const uint64_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    const uint64_t *last = (const uint64_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    if (!first || !last) { cpu->r[GX_REG_RAX] = 0u; return; }
+    for (; first < last; first++) {
+        if (*first) {
+            __gate_call_indirect(cpu, *first);
+            if ((int32_t)(cpu->r[GX_REG_RAX] & 0xFFFFFFFFu) != 0) return;
+        }
+    }
+    cpu->r[GX_REG_RAX] = 0u;
+}
+
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__register_thread_local_exe_atexit_callback(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    g_tls_atexit_cb = cpu->r[GX_REG_RCX];
 }

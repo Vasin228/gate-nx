@@ -265,6 +265,10 @@ class FunctionLifter:
                 self._emit(f"  {sv} = mul i64 {iv}, {scale}")
                 iv = sv
             parts.append(iv)
+        if ins.segment_prefix == R.GS:
+            teb = self._new("teb")
+            self._emit(f"  {teb} = call i64 @__gate_teb_base()")
+            parts.append(teb)
         disp = ins.memory_displacement
         if disp >= (1 << 63):
             disp_s = disp - (1 << 64)
@@ -1893,6 +1897,7 @@ def build_module_ir(
         "declare void @__gate_call_indirect(ptr %cpu, i64 %target)",
         "declare void @__gate_cpuid(ptr %cpu)",
         "declare void @__gate_xgetbv(ptr %cpu)",
+        "declare i64 @__gate_teb_base()",
         "",
     ]
 
