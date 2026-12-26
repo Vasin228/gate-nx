@@ -32,7 +32,21 @@ enum {
     GX_REG_R9  = 9
 };
 
-/* Real platform primitives (libnx on Switch, POSIX on host). Zero stubs. */
+typedef void (*gx_gate_fn)(gx_gate_cpu *cpu);
+
+/* Runtime configuration & dispatch registration. */
+void     gx_win32_set_image_base(uint64_t base);
+void     gx_win32_set_cmdline_utf16(const uint16_t *cmdline);
+bool     gx_win32_register_dispatch(uint64_t guest_addr, gx_gate_fn fn);
+void     gx_win32_reset_dispatch(void);
+bool     gx_win32_quit_requested(int *out_code);
+
+/* Lifter runtime helpers. */
+void __gate_call_indirect(gx_gate_cpu *cpu, uint64_t target);
+void __gate_cpuid(gx_gate_cpu *cpu);
+void __gate_xgetbv(gx_gate_cpu *cpu);
+
+/* Real platform primitives (libnx on Switch, POSIX on host). */
 uint64_t gx_win32_filetime_utc_100ns(void);
 uint32_t gx_win32_current_thread_id(void);
 uint32_t gx_win32_current_process_id(void);
@@ -40,13 +54,40 @@ int64_t  gx_win32_qpc_counter(void);
 int64_t  gx_win32_qpc_frequency(void);
 void     gx_win32_sleep_ms(uint32_t ms);
 
-/* Real Win64 IAT thunks operating on gx_gate_cpu (Microsoft x64 ABI). */
+/* Win64 IAT thunks operating on gx_gate_cpu (Microsoft x64 ABI). */
 void iat_KERNEL32_dll_GetSystemTimeAsFileTime(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_GetCurrentThreadId(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_GetCurrentProcessId(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetCurrentProcess(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_QueryPerformanceCounter(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_QueryPerformanceFrequency(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_Sleep(gx_gate_cpu *cpu);
+
+void iat_KERNEL32_dll_InitializeSRWLock(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_AcquireSRWLockExclusive(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_ReleaseSRWLockExclusive(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_SleepConditionVariableSRW(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_WakeAllConditionVariable(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_DeleteCriticalSection(gx_gate_cpu *cpu);
+
+void iat_KERNEL32_dll_GetCommandLineW(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetModuleHandleW(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetStartupInfoW(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_IsDebuggerPresent(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_IsProcessorFeaturePresent(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_SetErrorMode(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_SetUnhandledExceptionFilter(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_UnhandledExceptionFilter(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_TerminateProcess(gx_gate_cpu *cpu);
+
+void iat_KERNEL32_dll_RtlCaptureContext(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_RtlLookupFunctionEntry(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_RtlVirtualUnwind(gx_gate_cpu *cpu);
+
+void iat_SHELL32_dll_CommandLineToArgvW(gx_gate_cpu *cpu);
+void iat_USER32_dll_PostQuitMessage(gx_gate_cpu *cpu);
+void iat_api_ms_win_crt_runtime_l1_1_0_dll__set_invalid_parameter_handler(gx_gate_cpu *cpu);
+void iat_api_ms_win_crt_string_l1_1_0_dll_iswspace(gx_gate_cpu *cpu);
 
 #ifdef __cplusplus
 }

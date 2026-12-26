@@ -75,5 +75,16 @@
 - Re-verified `tools/lifter/test_lifter.py` (**PASS**) and `platform/win32_compat/qa_win32_compat.c` (**PASS**).
 - Switch not touched (unavailable).
 
+## 2026-12-26 — Complete Win32 Startup IAT Layer (`31/31` Resolved vs `closure_aarch64.o`)
+- Expanded `platform/win32_compat/` (`gx_win32_compat.h/.c`, `qa_win32_compat.c`) with real Switch `libnx` + POSIX host implementations for all remaining startup IAT imports and lifter runtime helpers (zero silent stubs):
+  - Lifter helpers: `__gate_call_indirect` (registered dispatch table, aborts on unknown target), `__gate_cpuid` (honest baseline `"GATE-NX-A64 "`, no fake AVX/SSE4.2 bits), `__gate_xgetbv` (returns `0`).
+  - Sync: `InitializeSRWLock`, `AcquireSRWLockExclusive`, `ReleaseSRWLockExclusive`, `SleepConditionVariableSRW`, `WakeAllConditionVariable`, `DeleteCriticalSection` (real `Mutex`/`CondVar` on Switch, `pthread_mutex_t`/`pthread_cond_t` on host).
+  - Process/CRT startup: `GetCurrentProcess`, `GetCommandLineW`, `CommandLineToArgvW` (real UTF-16LE quote-aware tokenizer), `GetModuleHandleW`, `GetStartupInfoW`, `IsDebuggerPresent`, `IsProcessorFeaturePresent`, `SetErrorMode`, `SetUnhandledExceptionFilter`, `UnhandledExceptionFilter`, `TerminateProcess`, `PostQuitMessage`, `_set_invalid_parameter_handler`, `iswspace`, plus fail-closed `RtlCaptureContext`/`RtlLookupFunctionEntry`/`RtlVirtualUnwind`.
+- Host normal + ASan/UBSan (`-Wall -Wextra -Werror`): **PASS**.
+- Switch ARM64 (`devkitA64 GCC 15.2.0`, `libnx 4.12.0`, `-Wall -Wextra -Werror`):
+  - `build/win32-compat-full/gx_win32_compat_nx.o`: `23,296 B`, SHA-256 `b5861a564c5811f3965c5915a9a6c63bed53efc36ad6c6d23638f92f17c6c1c8`
+  - `build/win32-compat-full/qa-win32-compat-link-only.elf`: `2,531,368 B`
+  - Automated `nm` cross-check vs `private/p2-lifter-closure-d2/closure_aarch64.o`: **`31 / 31` `iat_*` + `__gate_*` symbols resolved (`0` missing)!**
+
 ### Next Step
-- Implement the remaining 21 Win32 startup IAT imports in `platform/win32_compat/` (SRW locks, `GetCommandLineW`, `GetModuleHandleW`, `GetStartupInfoW`, `IsProcessorFeaturePresent`, `CommandLineToArgvW`, etc.) plus `@__gate_cpuid`, `@__gate_xgetbv`, and `@__gate_call_indirect` dispatch table; then run `gate-nx-cookie-proof-NOT-GAME.nro` on Switch when available.
+- Close the last 1 unsupported instruction in the 46-function startup closure, generate PE-initialized `.data`/`.rdata` backing globals for the 46-function graph, and link a deeper CRT/`WinMain` closure (depth 3+); deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.
