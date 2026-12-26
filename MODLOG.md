@@ -234,3 +234,20 @@
   - `complement = 0xffffcf9b0e737656` (exact bitwise `~cookie`, 48-bit masked, non-sentinel, real Horizon OS time/PID/TID/QPC entropy)
   - `result     = PASS`
   - Clean `+` exit back to `hbmenu 3.6.1-nvn` (`shot_07_cookie_pass.jpg`, `shot_08_exit.jpg`).
+
+## 2026-12-26 - Contiguous PE Image + TLS Template + XCA Closure Host Progress (`fn_10df400` Cookie PASS)
+
+- **Contiguous PE image** (`tools/lifter/pe_globals.py`): replaced 64 B `g_rva_*` slots with `__gate_pe_image` (`.bss`, `0x961d000` B) + `.incbin` raw blob (`34,510,296` B, SHA-256 `04f94d78568b84dfd923d8dfb218c2ca12e0d9dd2738aa52d9515128f71fed86`) + `1,131,880` DIR64 relocations + `97,130` `g_rva_*` aliases; `gate_pe_image_init()` copies chunks, applies relocations, sets image base and TLS template.
+- **PE TLS template** (`collect_tls_template` + `gx_win32_set_tls_template`): raw RVA `0x8357ce0`, size `0x1010`, copied by `__gate_teb_base()` into `g_win64_tls_block` (dword at `0xEFC` = `0x80000000`).
+- **XCA static-init closure** (`private/p2-closure-xca-roots.txt`, 27,409 roots): 32,980 funcs / 32,851 clean / 299 unsupported / `571,007,510` B IR (SHA-256 `152ec86f6c7ec776e3d1905aac12a688ab0ccaa4bb0e4f0329ef5c069261c519`); compiles on host with `clang -O0 -fPIC`.
+- **63 + 4 Win32/CRT IATs implemented** in `platform/win32_compat/gx_win32_compat.c` (CRT startup, heap, string/VCRUNTIME, MSVCP140 `_Mtx_*`/`_Cnd_*`, math, BCryptGenRandom, KERNEL32 + USER32, `_cputs`, `LoadLibraryW`, `FreeLibrary`, `K32GetProcessMemoryInfo`); missing traps reduced 162 -> 95.
+- **Root cause of stack-cookie failure found & fixed** in `tools/lifter/ir_lifter.py`:
+  - `jmp [rip+__imp_*]` IAT tail thunks (`fn_6855fd8` etc.) emitted `call @iat; ret void` without popping the caller's 8-byte return slot -> guest RSP drifted by 8 per thunk call, corrupting `[rsp+0x40]` cookie slot. Fix: add `rsp += 8` before `ret void`.
+  - Direct `call [rip+__imp_*]` now pushes/pops a return slot around the host stub so stack args sit at canonical callee offsets `[rsp+0x28]`/`[rsp+0x30]` (fixes `MultiByteToWideChar`, `FormatMessageW`).
+  - Added `UCOMISD` support (also fixes `COMISS` duplicate), segment-selector reads (CS/SS/DS/ES/FS/GS) and ignored segment writes for dead-data bytes inside lifted `.pdata` ranges.
+  - `tools/lifter/test_lifter.py` extended with IAT tail-thunk stack-balance and direct-IAT stack-arg regression checks: `LIFTER PASS ... thunk stack balance ...`.
+- **Host trace progression verified** (`private/p2-closure-xca-host/trace/run_xca_trace`):
+  - XIA `_initterm_e` entries #0 (0x684a6f8), #1 (0x684a7b0), #2 (0x6855bfc), #3 (0x10df400) all completed (cookie check passed after RSP fix).
+  - `LoadLibraryW` probes ran: `kernelbase.dll`, `ntdll.dll`, `kernel32.dll`.
+  - XCA `_initterm` entries: #0 0x684a7c0, #1 0xf14bfc, #2 0xc75b20, #3 0xc767a0; trace reached `K32GetProcessMemoryInfo` (implemented) and then aborted in `__gate_call_indirect` on unregistered target RVA `0xf77f50` (vtable entry at `.rdata` 0x69c7478, table at 0x69c7450 referenced by `fn_f73a60`).
+- **Closure pointer-target discovery added** (`tools/lifter/lift_closure.py`): scans data RVAs referenced by lifted code (executable target = function pointer; contiguous 8-byte pointer runs up to 64 slots = vtables/function tables) and includes them as closure roots; lift failure now reports node/rva. Next: after segment-register no-op patch, re-run XCA closure lift/compile (was interrupted), rebuild host trace, verify indirect target `0xf77f50` is registered, continue XCA init until `WinMain` return; then build AArch64/NRO and verify on Switch. All `private/` artifacts remain gitignored.

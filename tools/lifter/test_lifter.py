@@ -86,6 +86,11 @@ def main() -> None:
         "c3"
     )
 
+    # Function 3 (0x1200): tail-jump IAT thunk: jmp qword ptr [rip+0xefa] -> IAT 0x2100
+    code3 = bytes.fromhex("ff25fa0e0000")
+    # Function 4 (0x1300): sub rsp,0x20; call 0x1200; add rsp,0x20; ret
+    code4 = bytes.fromhex("4883ec20" "e8f7feffff" "4883c420" "c3")
+
     lifter = FunctionLifter(
         image_base=0x140000000,
         iat_map={0x2100: "TEST.dll!GetMagic"},
@@ -94,10 +99,14 @@ def main() -> None:
     f2 = lifter.lift(code2, 0x1100)
     assert not f1.unsupported, f1.unsupported
     assert not f2.unsupported, f2.unsupported
+    f3 = lifter.lift(code3, 0x1200, name="fn_1200")
+    f4 = lifter.lift(code4, 0x1300, name="fn_1300")
+    assert not f3.unsupported, f3.unsupported
+    assert not f4.unsupported, f4.unsupported
 
     # Emit host target triple
     triple = subprocess.check_output([clang, "-dumpmachine"], text=True).strip()
-    ll_text = build_module_ir([f1, f2], target_triple=triple)
+    ll_text = build_module_ir([f1, f2, f3, f4], target_triple=triple)
 
     harness_c = r"""
 #include <stdint.h>
@@ -113,8 +122,13 @@ typedef struct {
 uint64_t g_rva_2000 = 0x1122334455667788ULL;
 extern void fn_1000(GateCpu *cpu);
 extern void fn_1100(GateCpu *cpu);
+extern void fn_1200(GateCpu *cpu);
+extern void fn_1300(GateCpu *cpu);
 
+uint64_t g_magic_rsp, g_magic_stackarg;
 void iat_TEST_dll_GetMagic(GateCpu *cpu) {
+    g_magic_rsp = cpu->r[4];
+    g_magic_stackarg = *(const uint64_t *)(uintptr_t)(cpu->r[4] + 0x28);
     cpu->r[0] = 11ULL; /* 11 + 5 == 16 triggers cmove rax, rcx */
 }
 
@@ -152,7 +166,14 @@ int main(void) {
     uint64_t sp0 = (uint64_t)(uintptr_t)(stack + sizeof(stack) - 16);
     cpu.r[4] = sp0;
     cpu.r[1] = 0xCAFEBABEULL; /* rcx */
+    cpu.r[5] = 0x1122334455667788ULL; /* rbp: saved at [sp0-8] */
     fn_1100(&cpu);
+    /* Direct IAT call must expose callee-entry RSP and stack arg at +0x28. */
+    if (g_magic_rsp != sp0 - 0x30 || g_magic_stackarg != 0x1122334455667788ULL) {
+        fprintf(stderr, "FAIL t2: iat rsp=%llx arg=%llx\n",
+                (unsigned long long)g_magic_rsp, (unsigned long long)g_magic_stackarg);
+        return 6;
+    }
     if (cpu.r[0] != 0xCAFEBABEULL) {
         fprintf(stderr, "FAIL t2: rax=%llx\n", (unsigned long long)cpu.r[0]);
         return 3;
@@ -163,7 +184,23 @@ int main(void) {
         return 4;
     }
 
-    printf("LIFTER PASS: multi-block CFG, flags, globals, stack frame, IAT call, cmove verified\n");
+    /* Test 3: call IAT tail-jump thunk must return RSP-balanced */
+    memset(&cpu, 0, sizeof(cpu));
+    cpu.r[4] = sp0;
+    fn_1300(&cpu);
+    if (g_magic_rsp != sp0 - 0x28) {
+        fprintf(stderr, "FAIL t3: iat rsp=%llx expect %llx\n",
+                (unsigned long long)g_magic_rsp, (unsigned long long)(sp0 - 0x28));
+        return 7;
+    }
+    if (cpu.r[0] != 11ULL || cpu.r[4] != sp0 + 8) {
+        fprintf(stderr, "FAIL t3: rax=%llx rsp=%llx expect sp0+8=%llx\n",
+                (unsigned long long)cpu.r[0], (unsigned long long)cpu.r[4],
+                (unsigned long long)(sp0 + 8));
+        return 5;
+    }
+
+    printf("LIFTER PASS: multi-block CFG, flags, globals, stack frame, IAT call, thunk stack balance, cmove verified\n");
     return 0;
 }
 """

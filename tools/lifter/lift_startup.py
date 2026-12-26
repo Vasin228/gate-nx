@@ -50,7 +50,7 @@ def main() -> None:
     iat = {rva: f"{dll}!{sym}" for _, dll, sym, rva in imps}
 
     rvas = [int(x, 16) for x in args.rva]
-    lifter = FunctionLifter(image_base=pe.base, iat_map=iat)
+    lifter = FunctionLifter(image_base=pe.base, iat_map=iat, image_size=pe.size)
 
     lifted = []
     for rva in rvas:

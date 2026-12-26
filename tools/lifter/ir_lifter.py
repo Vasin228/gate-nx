@@ -56,6 +56,16 @@ _XMM_INFO: Dict[int, int] = {
     getattr(R, f"XMM{i}"): i for i in range(16)
 }
 
+# x86-64 segment selectors reported when code reads CS/SS/DS/ES/FS/GS.
+_SEG_INFO: Dict[int, int] = {
+    R.CS: 0x33,
+    R.SS: 0x2B,
+    R.DS: 0x2B,
+    R.ES: 0x2B,
+    R.FS: 0x53,
+    R.GS: 0x2B,
+}
+
 # Memory operand size in bits by iced_x86 MemorySize enum name suffix
 _MEM_BITS = {
     "UINT8": 8, "INT8": 8,
@@ -87,8 +97,10 @@ class FunctionLifter:
         image_base: int,
         iat_map: Optional[Dict[int, str]] = None,
         resolve_global: Optional[Callable[[int], Optional[str]]] = None,
+        image_size: Optional[int] = None,
     ) -> None:
         self.base = image_base
+        self.image_size = image_size
         self.iat_map = iat_map or {}
         self.resolve_global = resolve_global
         self._tmp = 0
@@ -102,7 +114,11 @@ class FunctionLifter:
 
     def _new(self, prefix: str = "t") -> str:
         self._tmp += 1
-        return f"%{prefix}{self._tmp}"
+        # Delimiter prevents collisions between prefixes such as "fv" and "fv2".
+        return f"%{prefix}_{self._tmp}"
+
+    def _valid_rva(self, rva: int) -> bool:
+        return rva >= 0 and (self.image_size is None or rva < self.image_size)
 
     def _emit(self, line: str) -> None:
         self._lines.append(line)
@@ -147,6 +163,8 @@ class FunctionLifter:
         self._emit(f"  store i8 {z}, ptr {p}, align 1")
 
     def _load_reg(self, reg: int) -> Tuple[str, int]:
+        if reg in _SEG_INFO:
+            return str(_SEG_INFO[reg]), 16
         slot, bits, high8 = _GPR_INFO[reg]
         p = self._gpr_ptr(slot)
         v64 = self._new("r")
@@ -164,6 +182,9 @@ class FunctionLifter:
         return tr, bits
 
     def _store_reg(self, reg: int, val: str, bits: int) -> None:
+        if reg in _SEG_INFO:
+            # Segment selector writes are ignored in 64-bit user mode.
+            return
         slot, rbits, high8 = _GPR_INFO[reg]
         p = self._gpr_ptr(slot)
         if rbits == 64:
@@ -293,7 +314,10 @@ class FunctionLifter:
     def _op_bits(self, ins: Instruction, idx: int) -> int:
         k = ins.op_kind(idx)
         if k == O.REGISTER:
-            return _GPR_INFO[ins.op_register(idx)][1]
+            reg = ins.op_register(idx)
+            if reg in _SEG_INFO:
+                return 16
+            return _GPR_INFO[reg][1]
         if k == O.MEMORY:
             return self._mem_bits(ins)
         # Immediate — match destination operand width if possible
@@ -585,6 +609,12 @@ class FunctionLifter:
         if m == M.CALL:
             if ins.op_kind(0) == O.NEAR_BRANCH64:
                 tgt = ins.near_branch_target - self.base
+                if not self._valid_rva(tgt):
+                    self._unsupported.append((irva, str(ins)))
+                    self._emit(f"  ; UNSUPPORTED 0x{irva:x}: {ins}")
+                    self._emit("  call void @llvm.trap()")
+                    self._emit("  unreachable")
+                    return True
                 self._direct_calls.add(tgt)
                 # Win64 ABI: call pushes return address slot (8 bytes)
                 self._push64("0")
@@ -596,8 +626,14 @@ class FunctionLifter:
                 if iat_name:
                     sym = "iat_" + sanitize_symbol(iat_name)
                     self._iat_calls.add((iat_rva, sym))
-                    # Real Win64 IAT thunk: callee returns cleanly without touching %cpu RSP
+                    # Model Win64 call/ret stack slot so stack-passed args sit at
+                    # canonical callee offsets ([rsp+0x28], ...) inside the stub.
+                    self._push64("0")
                     self._emit(f"  call void @{sym}(ptr %cpu)")
+                    rsp, _ = self._load_reg(R.RSP)
+                    nrsp = self._new("sp")
+                    self._emit(f"  {nrsp} = add i64 {rsp}, 8")
+                    self._store_reg(R.RSP, nrsp, 64)
                     return False
             # Indirect call (e.g. CFG dispatch pointer or vtable slot)
             tgt_val, _ = self._read_op(ins, 0, 64)
@@ -613,6 +649,12 @@ class FunctionLifter:
                     self._emit(f"  br label %bb_{tgt:x}")
                 else:
                     # Tail-call to another function
+                    if not self._valid_rva(tgt):
+                        self._unsupported.append((irva, str(ins)))
+                        self._emit(f"  ; UNSUPPORTED 0x{irva:x}: {ins}")
+                        self._emit("  call void @llvm.trap()")
+                        self._emit("  unreachable")
+                        return True
                     self._direct_calls.add(tgt)
                     self._emit(f"  call void @fn_{tgt:x}(ptr %cpu)")
                     self._emit("  ret void")
@@ -624,6 +666,12 @@ class FunctionLifter:
                     sym = "iat_" + sanitize_symbol(iat_name)
                     self._iat_calls.add((iat_rva, sym))
                     self._emit(f"  call void @{sym}(ptr %cpu)")
+                    # Tail-jump IAT thunk (jmp [__imp_*]): in real code the Win32
+                    # callee's ret pops our caller's 8-byte return slot.
+                    rsp, _ = self._load_reg(R.RSP)
+                    nrsp = self._new("sp")
+                    self._emit(f"  {nrsp} = add i64 {rsp}, 8")
+                    self._store_reg(R.RSP, nrsp, 64)
                     self._emit("  ret void")
                     return True
             tgt_val, _ = self._read_op(ins, 0, 64)
@@ -635,24 +683,26 @@ class FunctionLifter:
         if m in (M.JE, M.JNE, M.JB, M.JAE, M.JBE, M.JA, M.JL, M.JGE, M.JLE, M.JG, M.JS, M.JNS, M.JO, M.JNO):
             tgt = ins.near_branch_target - self.base
             cond = self._eval_cc(cc)
-            if fn_start <= tgt < fn_end and fn_start <= nxt < fn_end:
-                self._emit(f"  br i1 {cond}, label %bb_{tgt:x}, label %bb_{nxt:x}")
+            if not (self._valid_rva(tgt) and self._valid_rva(nxt)):
+                self._unsupported.append((irva, str(ins)))
+                self._emit(f"  ; UNSUPPORTED 0x{irva:x}: {ins}")
+                self._emit("  call void @llvm.trap()")
+                self._emit("  unreachable")
                 return True
-            if fn_start <= nxt < fn_end:
-                # Conditional tail-jump outside function bounds
-                self._direct_calls.add(tgt)
-                tlbl = f"jt_{irva:x}_{tgt:x}"
-                self._tail_trampolines.append((tlbl, tgt))
-                self._emit(f"  br i1 {cond}, label %{tlbl}, label %bb_{nxt:x}")
-                return True
-            # Last instruction in slice/function: branch to external tail or fallthrough return
-            self._direct_calls.add(tgt)
-            tlbl = f"jt_{irva:x}_{tgt:x}"
-            self._tail_trampolines.append((tlbl, tgt))
-            flbl = f"jfall_{irva:x}"
+
+            def _branch_target(addr: int) -> str:
+                if fn_start <= addr < fn_end:
+                    return f"bb_{addr:x}"
+                # Tail-jump/branch outside this function's range: model as a
+                # trampoline (tail call) to the external target.
+                self._direct_calls.add(addr)
+                tlbl = f"jt_{irva:x}_{addr:x}"
+                self._tail_trampolines.append((tlbl, addr))
+                return tlbl
+
+            tlbl = _branch_target(tgt)
+            flbl = _branch_target(nxt)
             self._emit(f"  br i1 {cond}, label %{tlbl}, label %{flbl}")
-            self._emit(f"{flbl}:")
-            self._emit("  ret void")
             return True
 
         if m == M.PUSH:
@@ -1238,7 +1288,7 @@ class FunctionLifter:
             self._store_xmm(dst_r, ov)
             return False
 
-        if m == M.UCOMISS:
+        if m in (M.UCOMISS, M.COMISS):
             dv = self._load_xmm(ins.op_register(0))
             dl = self._new("dl")
             d32 = self._new("d32")
@@ -1371,36 +1421,6 @@ class FunctionLifter:
             self._store_xmm(dst_r, nv)
             return False
 
-        if m == M.COMISS:
-            dv = self._load_xmm(ins.op_register(0))
-            dl = self._new("dl")
-            d32 = self._new("d32")
-            df = self._new("df")
-            self._emit(f"  {dl} = extractelement <2 x i64> {dv}, i32 0")
-            self._emit(f"  {d32} = trunc i64 {dl} to i32")
-            self._emit(f"  {df} = bitcast i32 {d32} to float")
-            if ins.op_kind(1) == O.REGISTER:
-                sv = self._load_xmm(ins.op_register(1))
-                sl = self._new("sl")
-                s32 = self._new("s32")
-                sf = self._new("sf")
-                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
-                self._emit(f"  {s32} = trunc i64 {sl} to i32")
-                self._emit(f"  {sf} = bitcast i32 {s32} to float")
-            else:
-                ptr, _ = self._eff_addr(ins)
-                sf = self._new("sf")
-                self._emit(f"  {sf} = load float, ptr {ptr}, align 1")
-            zf = self._new("zf")
-            cf = self._new("cf")
-            self._emit(f"  {zf} = fcmp ueq float {df}, {sf}")
-            self._emit(f"  {cf} = fcmp ult float {df}, {sf}")
-            self._store_flag(1, zf)
-            self._store_flag(2, "false")
-            self._store_flag(3, cf)
-            self._store_flag(4, "false")
-            return False
-
         if m == M.CVTSS2SD:
             dst_r = ins.op_register(0)
             dv = self._load_xmm(dst_r)
@@ -1425,7 +1445,7 @@ class FunctionLifter:
             self._store_xmm(dst_r, nv)
             return False
 
-        if m == M.COMISD:
+        if m in (M.COMISD, M.UCOMISD):
             dv = self._load_xmm(ins.op_register(0))
             dl = self._new("dl")
             df = self._new("df")

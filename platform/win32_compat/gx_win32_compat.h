@@ -46,6 +46,7 @@ void     __gate_call_indirect(gx_gate_cpu *cpu, uint64_t target);
 void     __gate_cpuid(gx_gate_cpu *cpu);
 void     __gate_xgetbv(gx_gate_cpu *cpu);
 uint64_t __gate_teb_base(void);
+void     gx_win32_set_tls_template(const void *raw, uint32_t raw_size, uint32_t total_size);
 
 /* Real platform primitives (libnx on Switch, POSIX on host). */
 uint64_t gx_win32_filetime_utc_100ns(void);
