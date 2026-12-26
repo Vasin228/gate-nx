@@ -1029,3 +1029,77 @@ void iat_ole32_dll_CoInitializeSecurity(gx_gate_cpu *cpu) {
 void iat_ole32_dll_CoUninitialize(gx_gate_cpu *cpu) {
     (void)cpu;
 }
+
+void iat_ole32_dll_CoTaskMemFree(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    free((void *)(uintptr_t)cpu->r[GX_REG_RCX]);
+}
+
+void iat_ADVAPI32_dll_GetUserNameW(gx_gate_cpu *cpu) {
+    static const uint16_t k_user[] = { 'G','A','T','E',0 };
+    if (!cpu || !cpu->r[GX_REG_RDX]) { if (cpu) cpu->r[GX_REG_RAX] = 0u; return; }
+    uint16_t *dst = (uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    uint32_t *plen = (uint32_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    uint32_t need = 5u; /* "GATE\0" */
+    if (!dst || *plen < need) {
+        *plen = need;
+        g_last_error = 122u; /* ERROR_INSUFFICIENT_BUFFER */
+        cpu->r[GX_REG_RAX] = 0u;
+        return;
+    }
+    memcpy(dst, k_user, need * sizeof(uint16_t));
+    *plen = need;
+    cpu->r[GX_REG_RAX] = 1u;
+}
+
+void iat_KERNEL32_dll_AcquireSRWLockShared(gx_gate_cpu *cpu) {
+    iat_KERNEL32_dll_AcquireSRWLockExclusive(cpu);
+}
+
+void iat_KERNEL32_dll_ReleaseSRWLockShared(gx_gate_cpu *cpu) {
+    iat_KERNEL32_dll_ReleaseSRWLockExclusive(cpu);
+}
+
+void iat_KERNEL32_dll_GetEnvironmentVariableW(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    const uint16_t *wname = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    uint16_t *dst = (uint16_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    uint32_t cap = (uint32_t)(cpu->r[GX_REG_R8] & 0xFFFFFFFFu);
+    if (!wname) { g_last_error = 203u; cpu->r[GX_REG_RAX] = 0u; return; }
+    char name[256];
+    gx_utf16_to_ascii(wname, name, sizeof(name));
+    const char *val = getenv(name);
+    if (!val) {
+        g_last_error = 203u; /* ERROR_ENVVAR_NOT_FOUND */
+        cpu->r[GX_REG_RAX] = 0u;
+        return;
+    }
+    size_t len = strlen(val);
+    if (!dst || cap <= len) {
+        cpu->r[GX_REG_RAX] = (uint64_t)(len + 1u);
+        return;
+    }
+    for (size_t i = 0; i < len; i++) dst[i] = (uint16_t)(unsigned char)val[i];
+    dst[len] = 0u;
+    cpu->r[GX_REG_RAX] = (uint64_t)len;
+}
+
+void iat_OLEAUT32_dll__6(gx_gate_cpu *cpu) {
+    /* Ordinal #6: SysFreeString(BSTR bstr). */
+    if (!cpu || !cpu->r[GX_REG_RCX]) return;
+    uint8_t *bstr = (uint8_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    free(bstr - 4u);
+}
+
+void iat_OLEAUT32_dll__200(gx_gate_cpu *cpu) {
+    /* Ordinal #200: GetErrorInfo(ULONG dwReserved, IErrorInfo **pperrinfo). */
+    if (!cpu) return;
+    if (cpu->r[GX_REG_RDX]) *(uint64_t *)(uintptr_t)cpu->r[GX_REG_RDX] = 0u;
+    cpu->r[GX_REG_RAX] = 1u; /* S_FALSE: no error info object set */
+}
+
+void iat_api_ms_win_crt_string_l1_1_0_dll_iswalpha(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint16_t c = (uint16_t)(cpu->r[GX_REG_RCX] & 0xFFFFu);
+    cpu->r[GX_REG_RAX] = ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) ? 1u : 0u;
+}

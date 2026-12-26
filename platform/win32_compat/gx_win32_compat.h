@@ -122,7 +122,13 @@ void iat_KERNEL32_dll_RtlCaptureContext(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_RtlLookupFunctionEntry(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_RtlVirtualUnwind(gx_gate_cpu *cpu);
 
+void iat_ADVAPI32_dll_GetUserNameW(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_AcquireSRWLockShared(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_ReleaseSRWLockShared(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetEnvironmentVariableW(gx_gate_cpu *cpu);
 void iat_OLEAUT32_dll__2(gx_gate_cpu *cpu);
+void iat_OLEAUT32_dll__6(gx_gate_cpu *cpu);
+void iat_OLEAUT32_dll__200(gx_gate_cpu *cpu);
 void iat_SHELL32_dll_CommandLineToArgvW(gx_gate_cpu *cpu);
 void iat_USER32_dll_GetSystemMetrics(gx_gate_cpu *cpu);
 void iat_USER32_dll_PostQuitMessage(gx_gate_cpu *cpu);
@@ -136,6 +142,7 @@ void iat_api_ms_win_crt_stdio_l1_1_0_dll___acrt_iob_func(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_stdio_l1_1_0_dll___stdio_common_vswprintf(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_stdio_l1_1_0_dll__fileno(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_stdio_l1_1_0_dll__setmode(gx_gate_cpu *cpu);
+void iat_api_ms_win_crt_string_l1_1_0_dll_iswalpha(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_string_l1_1_0_dll_iswspace(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_string_l1_1_0_dll_wcsncmp(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_string_l1_1_0_dll_wcsncpy(gx_gate_cpu *cpu);
@@ -143,6 +150,7 @@ void iat_api_ms_win_crt_utility_l1_1_0_dll_srand(gx_gate_cpu *cpu);
 void iat_ole32_dll_CoCreateInstance(gx_gate_cpu *cpu);
 void iat_ole32_dll_CoInitializeEx(gx_gate_cpu *cpu);
 void iat_ole32_dll_CoInitializeSecurity(gx_gate_cpu *cpu);
+void iat_ole32_dll_CoTaskMemFree(gx_gate_cpu *cpu);
 void iat_ole32_dll_CoUninitialize(gx_gate_cpu *cpu);
 
 #ifdef __cplusplus

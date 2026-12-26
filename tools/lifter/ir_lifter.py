@@ -1525,6 +1525,180 @@ class FunctionLifter:
             self._store_xmm(dst_r, nv)
             return False
 
+        if m == M.PSRAW:
+            dst_r = ins.op_register(0)
+            dv = self._load_xmm(dst_r)
+            if ins.op_kind(1) == O.IMMEDIATE8:
+                sh = min(15, int(ins.immediate(1)))
+            else:
+                sv = self._load_xmm(ins.op_register(1))
+                s0 = self._new("ps0")
+                self._emit(f"  {s0} = extractelement <2 x i64> {sv}, i32 0")
+                sh = None
+            w8 = self._new("w8")
+            self._emit(f"  {w8} = bitcast <2 x i64> {dv} to <8 x i16>")
+            if sh is not None:
+                vec_sh = f"<i16 {sh}, i16 {sh}, i16 {sh}, i16 {sh}, i16 {sh}, i16 {sh}, i16 {sh}, i16 {sh}>"
+                res = self._new("psr")
+                ov = self._new("ov")
+                self._emit(f"  {res} = ashr <8 x i16> {w8}, {vec_sh}")
+                self._emit(f"  {ov} = bitcast <8 x i16> {res} to <2 x i64>")
+                self._store_xmm(dst_r, ov)
+            else:
+                cmp = self._new("pscmp")
+                cl = self._new("pscl")
+                cl16 = self._new("ps16")
+                sp1 = self._new("sp1")
+                sp2 = self._new("sp2")
+                res = self._new("psr")
+                ov = self._new("ov")
+                self._emit(f"  {cmp} = icmp ugt i64 {s0}, 15")
+                self._emit(f"  {cl} = select i1 {cmp}, i64 15, i64 {s0}")
+                self._emit(f"  {cl16} = trunc i64 {cl} to i16")
+                self._emit(f"  {sp1} = insertelement <8 x i16> poison, i16 {cl16}, i32 0")
+                self._emit(f"  {sp2} = shufflevector <8 x i16> {sp1}, <8 x i16> poison, <8 x i32> zeroinitializer")
+                self._emit(f"  {res} = ashr <8 x i16> {w8}, {sp2}")
+                self._emit(f"  {ov} = bitcast <8 x i16> {res} to <2 x i64>")
+                self._store_xmm(dst_r, ov)
+            return False
+
+        if m == M.CVTTSS2SI:
+            dst_r = ins.op_register(0)
+            db = self._op_bits(ins, 0)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+                sl = self._new("sl")
+                s32 = self._new("s32")
+                sf = self._new("sf")
+                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {s32} = trunc i64 {sl} to i32")
+                self._emit(f"  {sf} = bitcast i32 {s32} to float")
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sf = self._new("sf")
+                self._emit(f"  {sf} = load float, ptr {ptr}, align 1")
+            iv = self._new("iv")
+            self._emit(f"  {iv} = fptosi float {sf} to i{db}")
+            self._store_reg(dst_r, iv, db)
+            return False
+
+        if m == M.BSWAP:
+            dst_r = ins.op_register(0)
+            bits = self._op_bits(ins, 0)
+            val, _ = self._load_reg(dst_r)
+            if bits == 16:
+                val = self._zext(val, 16, 32)
+                sw = self._new("bsw")
+                self._emit(f"  {sw} = call i32 @llvm.bswap.i32(i32 {val})")
+                res = self._new("bsw16")
+                self._emit(f"  {res} = lshr i32 {sw}, 16")
+                res2 = self._new("bsw16t")
+                self._emit(f"  {res2} = trunc i32 {res} to i16")
+                self._store_reg(dst_r, res2, 16)
+            else:
+                sw = self._new("bsw")
+                self._emit(f"  {sw} = call i{bits} @llvm.bswap.i{bits}(i{bits} {val})")
+                self._store_reg(dst_r, sw, bits)
+            return False
+
+        if m == M.CVTPD2PS:
+            dst_r = ins.op_register(0)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("vl")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            dv2 = self._new("dv2")
+            fv2 = self._new("fv2")
+            fv4 = self._new("fv4")
+            ov = self._new("ov")
+            self._emit(f"  {dv2} = bitcast <2 x i64> {sv} to <2 x double>")
+            self._emit(f"  {fv2} = fptrunc <2 x double> {dv2} to <2 x float>")
+            self._emit(f"  {fv4} = shufflevector <2 x float> {fv2}, <2 x float> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>")
+            self._emit(f"  {ov} = bitcast <4 x float> {fv4} to <2 x i64>")
+            self._store_xmm(dst_r, ov)
+            return False
+
+        if m == M.CVTDQ2PD:
+            dst_r = ins.op_register(0)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("vl")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            i4 = self._new("i4")
+            i2 = self._new("i2")
+            d2 = self._new("d2")
+            ov = self._new("ov")
+            self._emit(f"  {i4} = bitcast <2 x i64> {sv} to <4 x i32>")
+            self._emit(f"  {i2} = shufflevector <4 x i32> {i4}, <4 x i32> poison, <2 x i32> <i32 0, i32 1>")
+            self._emit(f"  {d2} = sitofp <2 x i32> {i2} to <2 x double>")
+            self._emit(f"  {ov} = bitcast <2 x double> {d2} to <2 x i64>")
+            self._store_xmm(dst_r, ov)
+            return False
+
+        if m == M.SFENCE:
+            self._emit("  fence release")
+            return False
+
+        if m == M.STOSB and ins.has_rep_prefix:
+            dst_v, _ = self._load_reg(R.RDI)
+            al_v, _ = self._load_reg(R.AL)
+            cnt_v, _ = self._load_reg(R.RCX)
+            dp = self._new("std")
+            nd = self._new("stnd")
+            self._emit(f"  {dp} = inttoptr i64 {dst_v} to ptr")
+            self._emit(f"  call void @llvm.memset.p0.i64(ptr {dp}, i8 {al_v}, i64 {cnt_v}, i1 false)")
+            self._emit(f"  {nd} = add i64 {dst_v}, {cnt_v}")
+            self._store_reg(R.RDI, nd, 64)
+            self._store_reg(R.RCX, "0", 64)
+            return False
+
+        if m == M.CMPSW and ins.has_repe_prefix:
+            tag = self._new("cw").lstrip("%")
+            l_chk = f"{tag}_chk"
+            l_body = f"{tag}_body"
+            l_adv = f"{tag}_adv"
+            l_done = f"{tag}_done"
+            self._emit(f"  br label %{l_chk}")
+            self._emit(f"{l_chk}:")
+            c_cur, _ = self._load_reg(R.RCX)
+            has_c = self._new("cwc")
+            self._emit(f"  {has_c} = icmp ne i64 {c_cur}, 0")
+            self._emit(f"  br i1 {has_c}, label %{l_body}, label %{l_done}")
+            self._emit(f"{l_body}:")
+            si_v, _ = self._load_reg(R.RSI)
+            di_v, _ = self._load_reg(R.RDI)
+            sp = self._new("cws")
+            dp = self._new("cwd")
+            a = self._new("cwa")
+            b = self._new("cwb")
+            self._emit(f"  {sp} = inttoptr i64 {si_v} to ptr")
+            self._emit(f"  {dp} = inttoptr i64 {di_v} to ptr")
+            self._emit(f"  {a} = load i16, ptr {sp}, align 1")
+            self._emit(f"  {b} = load i16, ptr {dp}, align 1")
+            res = self._new("cwsub")
+            self._emit(f"  {res} = sub i16 {a}, {b}")
+            self._set_flags_sub(a, b, res, 16)
+            nsi = self._new("cwns")
+            ndi = self._new("cwnd")
+            nc = self._new("cwnc")
+            self._emit(f"  {nsi} = add i64 {si_v}, 2")
+            self._emit(f"  {ndi} = add i64 {di_v}, 2")
+            self._emit(f"  {nc} = sub i64 {c_cur}, 1")
+            self._store_reg(R.RSI, nsi, 64)
+            self._store_reg(R.RDI, ndi, 64)
+            self._store_reg(R.RCX, nc, 64)
+            eq = self._new("cweq")
+            self._emit(f"  {eq} = icmp eq i16 {a}, {b}")
+            self._emit(f"  br i1 {eq}, label %{l_adv}, label %{l_done}")
+            self._emit(f"{l_adv}:")
+            self._emit(f"  br label %{l_chk}")
+            self._emit(f"{l_done}:")
+            return False
+
         self._unsupported.append((irva, str(ins)))
         self._emit(f"  ; UNSUPPORTED 0x{irva:x}: {ins}")
         self._emit("  call void @llvm.trap()")
@@ -1545,6 +1719,9 @@ def build_module_ir(
         "",
         "declare void @llvm.trap() noreturn nounwind",
         "declare void @llvm.memmove.p0.p0.i64(ptr nocapture, ptr nocapture readonly, i64, i1 immarg) argmemonly nounwind",
+        "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg) argmemonly nounwind",
+        "declare i32 @llvm.bswap.i32(i32) nounwind readnone",
+        "declare i64 @llvm.bswap.i64(i64) nounwind readnone",
         "declare i32 @llvm.ctlz.i32(i32, i1 immarg) nounwind readnone",
         "declare i64 @llvm.ctlz.i64(i64, i1 immarg) nounwind readnone",
         "declare i32 @llvm.fshl.i32(i32, i32, i32) nounwind readnone",

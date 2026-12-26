@@ -132,4 +132,17 @@
   - `private/p2-lifter-closure-d5/gx_win32_compat_nx.o`: `49,480 B`, SHA-256 `33798d9267500f6e421c0bbbdef509d53af96a368968b162458c76a93a1b28a1`
   - Automated `nm` check vs `private/p2-lifter-closure-d5/closure_d5_aarch64.o`: **`83 / 83` `iat_*` + `__gate_*` + `2,896 / 2,896` `g_rva_*` resolved (`0` missing)!**
   - Linked unified ARM64 ELF (`private/p2-lifter-closure-d5/closure-d5-unified-link-only.elf`, `3,823,408 B`, SHA-256 `e23514d6726f6c9648d6d4990495c7f920e732ab3e6c070d2b10419122aa247b`) with explicit fail-loud `abort()` traps for the 451 unlifted depth-6 `fn_*` boundary callees.
+## 2026-12-26 — Depth-6 Startup Closure (`910/914` Clean = `99.6%`, `378,146 B` x64) + `91/91` IATs + Unified `4.15 MB` ARM64 ELF
+- Extended `tools/lifter/ir_lifter.py` with `psraw`, `cvttss2si`, `bswap` (`llvm.bswap`), `cvtpd2ps`, `cvtdq2pd`, `sfence` (`fence release`), `rep stosb` (`llvm.memset`), and `repe cmpsw` (exact UTF-16 comparison loop).
+- **Depth-6 startup closure** from `PE entry` (`0x684a950`), `__security_init_cookie` (`0x685409c`), `__scrt_common_main_seh` (`0x684a7dc`), `WinMain` (`0x3ec0b00`):
+  - **`914` complete `.pdata` functions, `378,146 B` original x64 code (`0.342%` of `.text`)**
+  - **`910 / 914` clean (`99.6%`), only `5` unsupported total** (`2x (bad)` data padding, `1x enter`, `1x comiss`, `1x repe`).
+  - `private/p2-lifter-closure-d6/closure_d6_aarch64.o`: `1,810,336 B`, SHA-256 `1aca52ed10e405a7e57cdecb319dffeebcd4c59555ac36dc6a4790fbb5404e14` (`opt -passes=verify,mem2reg,simplifycfg` + `llc -mcpu=cortex-a57 -mattr=+reserve-x18 -relocation-model=pic -O2`).
+  - `private/p2-lifter-closure-d6/pe_globals_d6_nx.o`: `735,336 B`, SHA-256 `bb6868b1091816564b3f495dab05c4b30349b7fda39ce09a189e83b46fff5fce` (**`3,450 / 3,450` `g_rva_*` globals resolved, `0` missing**).
+- Implemented all 8 new depth-6 Win32 IATs in `platform/win32_compat/` (`ADVAPI32!GetUserNameW`, `AcquireSRWLockShared`, `ReleaseSRWLockShared`, `GetEnvironmentVariableW`, `OLEAUT32!_6` (`SysFreeString`), `OLEAUT32!_200` (`GetErrorInfo`, verified directly from `C:\Windows\System32\oleaut32.dll`), `iswalpha`, `CoTaskMemFree`).
+- Host normal + ASan/UBSan (`-Wall -Wextra -Werror`): **PASS**.
+- Switch ARM64 (`devkitA64 GCC 15.2.0` + `libnx 4.12.0`, `-Wall -Wextra -Werror`):
+  - `private/p2-lifter-closure-d6/gx_win32_compat_nx.o`: `53,344 B`, SHA-256 `f6be43fd4a631dbb9a7009be6c719d619ebc6c0a926a2f24e84d7417d54e5b1f`.
+  - Automated `nm` check vs `private/p2-lifter-closure-d6/closure_d6_aarch64.o`: **`91 / 91` `iat_*` + `__gate_*` + `3,450 / 3,450` `g_rva_*` resolved (`0` missing)!**
+  - Linked unified ARM64 ELF (`private/p2-lifter-closure-d6/closure-d6-unified-link-only.elf`, `4,153,368 B`, SHA-256 `657b6af64b7962f4d6a4c7b49b9c70768066811a16778fc6ea0b0d5c51f9149b`) with explicit fail-loud `abort()` traps for the **413** unlifted depth-7 `fn_*` boundary callees (down from 451 at depth 5).
 - Switch untouched (unavailable).
