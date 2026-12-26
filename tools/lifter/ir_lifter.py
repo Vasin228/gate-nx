@@ -1323,6 +1323,195 @@ class FunctionLifter:
             self._write_op(ins, 0, r, bits)
             return False
 
+        if m in (M.MULSS, M.MINSS, M.MAXSS):
+            dst_r = ins.op_register(0)
+            dv = self._load_xmm(dst_r)
+            dl = self._new("dl")
+            d32 = self._new("d32")
+            df = self._new("df")
+            self._emit(f"  {dl} = extractelement <2 x i64> {dv}, i32 0")
+            self._emit(f"  {d32} = trunc i64 {dl} to i32")
+            self._emit(f"  {df} = bitcast i32 {d32} to float")
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+                sl = self._new("sl")
+                s32 = self._new("s32")
+                sf = self._new("sf")
+                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {s32} = trunc i64 {sl} to i32")
+                self._emit(f"  {sf} = bitcast i32 {s32} to float")
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sf = self._new("sf")
+                self._emit(f"  {sf} = load float, ptr {ptr}, align 1")
+            if m == M.MULSS:
+                res = self._new("fm")
+                self._emit(f"  {res} = fmul float {df}, {sf}")
+            else:
+                cmp = self._new("fc")
+                res = self._new("fs")
+                pred = "olt" if m == M.MINSS else "ogt"
+                self._emit(f"  {cmp} = fcmp {pred} float {df}, {sf}")
+                self._emit(f"  {res} = select i1 {cmp}, float {df}, float {sf}")
+            rb = self._new("rb")
+            rz = self._new("rz")
+            dhi = self._new("dh")
+            mg = self._new("mg")
+            nv = self._new("nv")
+            self._emit(f"  {rb} = bitcast float {res} to i32")
+            self._emit(f"  {rz} = zext i32 {rb} to i64")
+            self._emit(f"  {dhi} = and i64 {dl}, -4294967296")
+            self._emit(f"  {mg} = or i64 {dhi}, {rz}")
+            self._emit(f"  {nv} = insertelement <2 x i64> {dv}, i64 {mg}, i32 0")
+            self._store_xmm(dst_r, nv)
+            return False
+
+        if m == M.COMISD:
+            dv = self._load_xmm(ins.op_register(0))
+            dl = self._new("dl")
+            df = self._new("df")
+            self._emit(f"  {dl} = extractelement <2 x i64> {dv}, i32 0")
+            self._emit(f"  {df} = bitcast i64 {dl} to double")
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+                sl = self._new("sl")
+                sf = self._new("sf")
+                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {sf} = bitcast i64 {sl} to double")
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sf = self._new("sf")
+                self._emit(f"  {sf} = load double, ptr {ptr}, align 1")
+            zf = self._new("zf")
+            cf = self._new("cf")
+            self._emit(f"  {zf} = fcmp ueq double {df}, {sf}")
+            self._emit(f"  {cf} = fcmp ult double {df}, {sf}")
+            self._store_flag(1, zf)
+            self._store_flag(2, "false")
+            self._store_flag(3, cf)
+            self._store_flag(4, "false")
+            return False
+
+        if m == M.CVTSD2SS:
+            dst_r = ins.op_register(0)
+            dv = self._load_xmm(dst_r)
+            dl = self._new("dl")
+            self._emit(f"  {dl} = extractelement <2 x i64> {dv}, i32 0")
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+                sl = self._new("sl")
+                sd = self._new("sd")
+                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {sd} = bitcast i64 {sl} to double")
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sd = self._new("sd")
+                self._emit(f"  {sd} = load double, ptr {ptr}, align 1")
+            f32 = self._new("f32")
+            i32v = self._new("i32v")
+            i64v = self._new("i64v")
+            dhi = self._new("dh")
+            mg = self._new("mg")
+            nv = self._new("nv")
+            self._emit(f"  {f32} = fptrunc double {sd} to float")
+            self._emit(f"  {i32v} = bitcast float {f32} to i32")
+            self._emit(f"  {i64v} = zext i32 {i32v} to i64")
+            self._emit(f"  {dhi} = and i64 {dl}, -4294967296")
+            self._emit(f"  {mg} = or i64 {dhi}, {i64v}")
+            self._emit(f"  {nv} = insertelement <2 x i64> {dv}, i64 {mg}, i32 0")
+            self._store_xmm(dst_r, nv)
+            return False
+
+        if m == M.CVTDQ2PS:
+            dst_r = ins.op_register(0)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("vl")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            iv = self._new("iv")
+            fv = self._new("fv")
+            ov = self._new("ov")
+            self._emit(f"  {iv} = bitcast <2 x i64> {sv} to <4 x i32>")
+            self._emit(f"  {fv} = sitofp <4 x i32> {iv} to <4 x float>")
+            self._emit(f"  {ov} = bitcast <4 x float> {fv} to <2 x i64>")
+            self._store_xmm(dst_r, ov)
+            return False
+
+        if m == M.SHUFPS:
+            dst_r = ins.op_register(0)
+            imm = int(ins.immediate(2))
+            dv = self._load_xmm(dst_r)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("vl")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            d4 = self._new("d4")
+            s4 = self._new("s4")
+            sh = self._new("sh")
+            ov = self._new("ov")
+            idx0 = imm & 3
+            idx1 = (imm >> 2) & 3
+            idx2 = 4 + ((imm >> 4) & 3)
+            idx3 = 4 + ((imm >> 6) & 3)
+            self._emit(f"  {d4} = bitcast <2 x i64> {dv} to <4 x i32>")
+            self._emit(f"  {s4} = bitcast <2 x i64> {sv} to <4 x i32>")
+            self._emit(f"  {sh} = shufflevector <4 x i32> {d4}, <4 x i32> {s4}, <4 x i32> <i32 {idx0}, i32 {idx1}, i32 {idx2}, i32 {idx3}>")
+            self._emit(f"  {ov} = bitcast <4 x i32> {sh} to <2 x i64>")
+            self._store_xmm(dst_r, ov)
+            return False
+
+        if m == M.PUNPCKLBW:
+            dst_r = ins.op_register(0)
+            dv = self._load_xmm(dst_r)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("vl")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            d16 = self._new("d16")
+            s16 = self._new("s16")
+            sh = self._new("sh")
+            ov = self._new("ov")
+            mask = ", ".join(f"i32 {i // 2 if i % 2 == 0 else 16 + i // 2}" for i in range(16))
+            self._emit(f"  {d16} = bitcast <2 x i64> {dv} to <16 x i8>")
+            self._emit(f"  {s16} = bitcast <2 x i64> {sv} to <16 x i8>")
+            self._emit(f"  {sh} = shufflevector <16 x i8> {d16}, <16 x i8> {s16}, <16 x i32> <{mask}>")
+            self._emit(f"  {ov} = bitcast <16 x i8> {sh} to <2 x i64>")
+            self._store_xmm(dst_r, ov)
+            return False
+
+        if m == M.IDIV:
+            bits = self._op_bits(ins, 0)
+            src, _ = self._read_op(ins, 0, bits)
+            acc_r = {8: R.AL, 16: R.AX, 32: R.EAX, 64: R.RAX}[bits]
+            hi_r = {8: R.AH, 16: R.DX, 32: R.EDX, 64: R.RDX}[bits]
+            wbits = bits * 2
+            lo, _ = self._load_reg(acc_r)
+            hi, _ = self._load_reg(hi_r)
+            hi_w = self._zext(hi, bits, wbits)
+            lo_w = self._zext(lo, bits, wbits)
+            sh = self._new("idh")
+            num = self._new("idn")
+            den = self._sext(src, bits, wbits)
+            q = self._new("idq")
+            r = self._new("idr")
+            q_n = self._new("idqn")
+            r_n = self._new("idrn")
+            self._emit(f"  {sh} = shl i{wbits} {hi_w}, {bits}")
+            self._emit(f"  {num} = or i{wbits} {sh}, {lo_w}")
+            self._emit(f"  {q} = sdiv i{wbits} {num}, {den}")
+            self._emit(f"  {r} = srem i{wbits} {num}, {den}")
+            self._emit(f"  {q_n} = trunc i{wbits} {q} to i{bits}")
+            self._emit(f"  {r_n} = trunc i{wbits} {r} to i{bits}")
+            self._store_reg(acc_r, q_n, bits)
+            self._store_reg(hi_r, r_n, bits)
+            return False
+
         if m == M.CVTSI2SD:
             dst_r = ins.op_register(0)
             src, sb = self._read_op(ins, 1)

@@ -89,6 +89,24 @@ void iat_KERNEL32_dll_GetModuleHandleExW(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_GetConsoleWindow(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_SetConsoleCtrlHandler(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_SetThreadAffinityMask(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_FindResourceW(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_LoadResource(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_LockResource(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_SizeofResource(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetComputerNameW(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetFileType(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetStdHandle(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetLogicalProcessorInformationEx(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetNumaNodeProcessorMaskEx(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetNumaProcessorNodeEx(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetProcAddress(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetSystemInfo(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GetThreadIdealProcessorEx(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_GlobalMemoryStatusEx(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_IsProcessInJob(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_QueryInformationJobObject(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_VerSetConditionMask(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_VerifyVersionInfoW(gx_gate_cpu *cpu);
 
 void iat_KERNEL32_dll_GetCommandLineW(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_GetModuleHandleW(gx_gate_cpu *cpu);
@@ -104,9 +122,13 @@ void iat_KERNEL32_dll_RtlCaptureContext(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_RtlLookupFunctionEntry(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_RtlVirtualUnwind(gx_gate_cpu *cpu);
 
+void iat_OLEAUT32_dll__2(gx_gate_cpu *cpu);
 void iat_SHELL32_dll_CommandLineToArgvW(gx_gate_cpu *cpu);
+void iat_USER32_dll_GetSystemMetrics(gx_gate_cpu *cpu);
 void iat_USER32_dll_PostQuitMessage(gx_gate_cpu *cpu);
 void iat_WINMM_dll_timeBeginPeriod(gx_gate_cpu *cpu);
+void iat_api_ms_win_crt_convert_l1_1_0_dll__wtof(gx_gate_cpu *cpu);
+void iat_api_ms_win_crt_convert_l1_1_0_dll__wtoi(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_heap_l1_1_0_dll_malloc(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_heap_l1_1_0_dll_free(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_runtime_l1_1_0_dll__set_invalid_parameter_handler(gx_gate_cpu *cpu);
@@ -118,6 +140,10 @@ void iat_api_ms_win_crt_string_l1_1_0_dll_iswspace(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_string_l1_1_0_dll_wcsncmp(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_string_l1_1_0_dll_wcsncpy(gx_gate_cpu *cpu);
 void iat_api_ms_win_crt_utility_l1_1_0_dll_srand(gx_gate_cpu *cpu);
+void iat_ole32_dll_CoCreateInstance(gx_gate_cpu *cpu);
+void iat_ole32_dll_CoInitializeEx(gx_gate_cpu *cpu);
+void iat_ole32_dll_CoInitializeSecurity(gx_gate_cpu *cpu);
+void iat_ole32_dll_CoUninitialize(gx_gate_cpu *cpu);
 
 #ifdef __cplusplus
 }

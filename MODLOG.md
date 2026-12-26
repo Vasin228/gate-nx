@@ -117,4 +117,19 @@
 - Switch untouched (unavailable).
 
 ### Next Step
-- Expand lifting into depth 5 (closing the 408 boundary `fn_*` callees toward `Launch` / `GuardedMain` / `EngineLoop::Init`) or deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.
+- Expand lifting into depth 6 (closing the 451 boundary `fn_*` callees toward `Launch` / `GuardedMain` / `EngineLoop::Init`), or deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.
+
+## 2026-12-26 — Depth-5 Startup Closure (`621/623` Clean = `99.7%`, `305,610 B` x64) + `83/83` IATs + Unified `3.82 MB` ARM64 ELF
+- Extended `tools/lifter/ir_lifter.py` with `mulss`, `minss`, `maxss`, `comisd`, `cvtsd2ss`, `cvtdq2ps`, `shufps`, `punpcklbw`, `idiv`.
+- **Depth-5 startup closure** from `PE entry` (`0x684a950`), `__security_init_cookie` (`0x685409c`), `__scrt_common_main_seh` (`0x684a7dc`), `WinMain` (`0x3ec0b00`):
+  - **`623` complete `.pdata` functions, `305,610 B` original x64 code (`0.276%` of `.text`)**
+  - **`621 / 623` clean (`99.7%`), only `4` unsupported total** (`2x psraw xmm0,8` in `fn_f38500`, `2x (bad)` data padding in `fn_107a090`).
+  - `private/p2-lifter-closure-d5/closure_d5_aarch64.o`: `1,439,088 B`, SHA-256 `835f63c3fdde22062c49bae0c38caa3a631f1604bfae63f5991ebbd3c3ef2732` (`opt -passes=verify,mem2reg,simplifycfg` + `llc -mcpu=cortex-a57 -mattr=+reserve-x18 -relocation-model=pic -O2`).
+  - `private/p2-lifter-closure-d5/pe_globals_d5_nx.o`: `614,872 B`, SHA-256 `c4e4a9e0a2c1eb906373d4f410119516cd1e68f9b57735d9eae127e2be22e339` (**`2,896 / 2,896` `g_rva_*` globals resolved, `0` missing**).
+- Implemented all 26 remaining depth-5 Win32 IATs in `platform/win32_compat/` (`FindResourceW`, `LoadResource`, `LockResource`, `SizeofResource`, `GetComputerNameW`, `GetStdHandle`, `GetFileType`, `GetSystemInfo`, `GetLogicalProcessorInformationEx`, `GetNumaNodeProcessorMaskEx`, `GetNumaProcessorNodeEx`, `GetProcAddress`, `GetThreadIdealProcessorEx`, `GlobalMemoryStatusEx` via `svcGetInfo` on Switch, `IsProcessInJob`, `QueryInformationJobObject`, `VerSetConditionMask`, `VerifyVersionInfoW`, `OLEAUT32.dll!_2` (`SysAllocString`), `USER32.dll!GetSystemMetrics`, `_wtof`, `_wtoi`, `CoCreateInstance`, `CoInitializeEx`, `CoInitializeSecurity`, `CoUninitialize`).
+- Host normal + ASan/UBSan (`-Wall -Wextra -Werror`): **PASS**.
+- Switch ARM64 (`devkitA64 GCC 15.2.0` + `libnx 4.12.0`, `-Wall -Wextra -Werror`):
+  - `private/p2-lifter-closure-d5/gx_win32_compat_nx.o`: `49,480 B`, SHA-256 `33798d9267500f6e421c0bbbdef509d53af96a368968b162458c76a93a1b28a1`
+  - Automated `nm` check vs `private/p2-lifter-closure-d5/closure_d5_aarch64.o`: **`83 / 83` `iat_*` + `__gate_*` + `2,896 / 2,896` `g_rva_*` resolved (`0` missing)!**
+  - Linked unified ARM64 ELF (`private/p2-lifter-closure-d5/closure-d5-unified-link-only.elf`, `3,823,408 B`, SHA-256 `e23514d6726f6c9648d6d4990495c7f920e732ab3e6c070d2b10419122aa247b`) with explicit fail-loud `abort()` traps for the 451 unlifted depth-6 `fn_*` boundary callees.
+- Switch untouched (unavailable).
