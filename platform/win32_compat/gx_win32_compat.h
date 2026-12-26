@@ -76,6 +76,7 @@ void iat_KERNEL32_dll_DeleteCriticalSection(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_TlsGetValue(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_TlsSetValue(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_TlsAlloc(gx_gate_cpu *cpu);
+void iat_KERNEL32_dll_TlsFree(gx_gate_cpu *cpu);
 
 void iat_KERNEL32_dll_CreateMutexW(gx_gate_cpu *cpu);
 void iat_KERNEL32_dll_ReleaseMutex(gx_gate_cpu *cpu);

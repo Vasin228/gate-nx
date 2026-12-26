@@ -370,6 +370,18 @@ void iat_KERNEL32_dll_TlsAlloc(gx_gate_cpu *cpu) {
     cpu->r[GX_REG_RAX] = slot;
 }
 
+void iat_KERNEL32_dll_TlsFree(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint32_t idx = (uint32_t)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu);
+    if (idx < GX_TLS_SLOTS) {
+        g_tls_slots[idx] = 0u;
+        cpu->r[GX_REG_RAX] = 1u;
+    } else {
+        g_last_error = 87u; /* ERROR_INVALID_PARAMETER */
+        cpu->r[GX_REG_RAX] = 0u;
+    }
+}
+
 void iat_KERNEL32_dll_CreateMutexW(gx_gate_cpu *cpu) {
     if (!cpu) return;
     static uint64_t s_next_mutex_id = UINT64_C(0x50000);

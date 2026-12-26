@@ -176,3 +176,18 @@
   - Automated `nm` check vs `private/p2-lifter-closure-d8/closure_d8_aarch64.o`: **`96 / 96` `iat_*` + `__gate_*` + `3,996 / 3,996` `g_rva_*` resolved (`0` missing)!**
   - Linked unified ARM64 ELF (`private/p2-lifter-closure-d8/closure-d8-unified-link-only.elf`, `4,588,840 B`, SHA-256 `5ced3f134544f60d3fcc9af340fa9e2c808ae3ba9ea6e33cee173dabf4e5f00f`) with explicit fail-loud `abort()` traps for the **340** unlifted depth-9 `fn_*` boundary callees (convergence: `451 -> 413 -> 375 -> 340`).
 - Switch untouched (unavailable).
+
+## 2026-12-26 — Depth-9 Startup Closure (`1,364/1,369` Clean = `99.6%`, `492,967 B` x64) + `97/97` IATs + Unified `4.73 MB` ARM64 ELF
+- Extended `tools/lifter/ir_lifter.py` with unsigned `div` (128-bit widening via `udiv`/`urem`) and `roundpd` (`llvm.roundeven`/`floor`/`ceil`/`trunc`).
+- **Depth-9 startup closure** from `PE entry` (`0x684a950`), `__security_init_cookie` (`0x685409c`), `__scrt_common_main_seh` (`0x684a7dc`), `WinMain` (`0x3ec0b00`):
+  - **`1,369` complete `.pdata` functions, `492,967 B` original x64 code (`0.446%` of `.text`)**
+  - **`1,364 / 1,369` clean (`99.6%`), only `7` unsupported total** (`3x (bad)`, `1x enter`, `1x repe`, `1x retf`, `1x fist`).
+  - `private/p2-lifter-closure-d9/closure_d9_aarch64.o`: `2,399,488 B`, SHA-256 `cf23a66c356b95c3650ee539ced2234dee417007402d24d15a9fa92c908f1b70` (`opt -passes=verify,mem2reg,simplifycfg` + `llc -mcpu=cortex-a57 -mattr=+reserve-x18 -relocation-model=pic -O2`).
+  - `private/p2-lifter-closure-d9/pe_globals_d9_nx.o`: `874,368 B`, SHA-256 `599d5812e14a2b0fe0b25d7d5a01f98e472e7cd8981f91d8bf3238459d21f81a` (**`4,092 / 4,092` `g_rva_*` globals resolved, `0` missing**).
+- Implemented the 1 new depth-9 Win32 IAT in `platform/win32_compat/` (`KERNEL32!TlsFree`).
+- Host normal + ASan/UBSan (`-Wall -Wextra -Werror`): **PASS**.
+- Switch ARM64 (`devkitA64 GCC 15.2.0` + `libnx 4.12.0`, `-Wall -Wextra -Werror`):
+  - `private/p2-lifter-closure-d9/gx_win32_compat_nx.o`: `57,328 B`, SHA-256 `3b3c693e099b280d96f27869c43d454946c995661542a03b6124170c98b95acf`.
+  - Automated `nm` check vs `private/p2-lifter-closure-d9/closure_d9_aarch64.o`: **`97 / 97` `iat_*` + `__gate_*` + `4,092 / 4,092` `g_rva_*` resolved (`0` missing)!**
+  - Linked unified ARM64 ELF (`private/p2-lifter-closure-d9/closure-d9-unified-link-only.elf`, `4,727,552 B`, SHA-256 `a1a0240e4cd238f1b309bae81f73bcaf3d25fb93383949c72eeed3275c5e5112`) with explicit fail-loud `abort()` traps for the **371** unlifted depth-10 `fn_*` boundary callees.
+- Switch untouched (unavailable).

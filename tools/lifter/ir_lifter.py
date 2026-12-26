@@ -1540,7 +1540,7 @@ class FunctionLifter:
             self._store_xmm(dst_r, ov)
             return False
 
-        if m == M.IDIV:
+        if m in (M.IDIV, M.DIV):
             bits = self._op_bits(ins, 0)
             src, _ = self._read_op(ins, 0, bits)
             acc_r = {8: R.AL, 16: R.AX, 32: R.EAX, 64: R.RAX}[bits]
@@ -1552,15 +1552,16 @@ class FunctionLifter:
             lo_w = self._zext(lo, bits, wbits)
             sh = self._new("idh")
             num = self._new("idn")
-            den = self._sext(src, bits, wbits)
+            den = self._sext(src, bits, wbits) if m == M.IDIV else self._zext(src, bits, wbits)
+            qop, rop = ("sdiv", "srem") if m == M.IDIV else ("udiv", "urem")
             q = self._new("idq")
             r = self._new("idr")
             q_n = self._new("idqn")
             r_n = self._new("idrn")
             self._emit(f"  {sh} = shl i{wbits} {hi_w}, {bits}")
             self._emit(f"  {num} = or i{wbits} {sh}, {lo_w}")
-            self._emit(f"  {q} = sdiv i{wbits} {num}, {den}")
-            self._emit(f"  {r} = srem i{wbits} {num}, {den}")
+            self._emit(f"  {q} = {qop} i{wbits} {num}, {den}")
+            self._emit(f"  {r} = {rop} i{wbits} {num}, {den}")
             self._emit(f"  {q_n} = trunc i{wbits} {q} to i{bits}")
             self._emit(f"  {r_n} = trunc i{wbits} {r} to i{bits}")
             self._store_reg(acc_r, q_n, bits)
@@ -1758,6 +1759,25 @@ class FunctionLifter:
             self._store_xmm(dst_r, ov)
             return False
 
+        if m == M.ROUNDPD:
+            dst_r = ins.op_register(0)
+            imm = int(ins.immediate(2)) & 3
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("vl")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            rfn = {0: "llvm.roundeven.v2f64", 1: "llvm.floor.v2f64", 2: "llvm.ceil.v2f64", 3: "llvm.trunc.v2f64"}[imm]
+            dv2 = self._new("rpd")
+            rv2 = self._new("rpr")
+            ov = self._new("ov")
+            self._emit(f"  {dv2} = bitcast <2 x i64> {sv} to <2 x double>")
+            self._emit(f"  {rv2} = call <2 x double> @{rfn}(<2 x double> {dv2})")
+            self._emit(f"  {ov} = bitcast <2 x double> {rv2} to <2 x i64>")
+            self._store_xmm(dst_r, ov)
+            return False
+
         if m == M.STOSB and ins.has_rep_prefix:
             dst_v, _ = self._load_reg(R.RDI)
             al_v, _ = self._load_reg(R.AL)
@@ -1837,6 +1857,10 @@ def build_module_ir(
         "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg) argmemonly nounwind",
         "declare i32 @llvm.bswap.i32(i32) nounwind readnone",
         "declare i64 @llvm.bswap.i64(i64) nounwind readnone",
+        "declare <2 x double> @llvm.roundeven.v2f64(<2 x double>) nounwind readnone",
+        "declare <2 x double> @llvm.floor.v2f64(<2 x double>) nounwind readnone",
+        "declare <2 x double> @llvm.ceil.v2f64(<2 x double>) nounwind readnone",
+        "declare <2 x double> @llvm.trunc.v2f64(<2 x double>) nounwind readnone",
         "declare i32 @llvm.ctlz.i32(i32, i1 immarg) nounwind readnone",
         "declare i64 @llvm.ctlz.i64(i64, i1 immarg) nounwind readnone",
         "declare i32 @llvm.fshl.i32(i32, i32, i32) nounwind readnone",
