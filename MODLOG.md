@@ -106,5 +106,15 @@
   - `build/win32-compat-d4/gx_win32_compat_nx.o`: `26,720 B`, SHA-256 `905cf88c31e8ad45f73759bce62c4539a51545387af6f4f3752e9d721cc8a4c0`.
 - Re-verified `tools/lifter/test_lifter.py` (**PASS**) and `platform/win32_compat/qa_win32_compat.c` (**PASS**). Switch untouched.
 
+## 2026-12-26 — Unified 327-Function ARM64 ELF (`60/60` IATs + `1,842/1,842` Globals, `0` Unresolved)
+- Implemented all remaining 21 depth-4 Win32 IAT imports in `platform/win32_compat/` (`CreateMutexW`, `ReleaseMutex`, `GetCurrentThread`, `GetLastError`, `GetLocalTime`, `GetCurrentDirectoryW`, `SetCurrentDirectoryW`, `GetModuleFileNameW`, `GetModuleHandleExW`, `GetConsoleWindow`, `SetConsoleCtrlHandler`, `SetThreadAffinityMask` via `svcSetThreadCoreMask` on Switch, `TlsAlloc`, `WINMM.dll!timeBeginPeriod`, `malloc`, `free`, `__acrt_iob_func`, `_fileno`, `_setmode`, `wcsncmp`, `wcsncpy`).
+- Host normal + ASan/UBSan (`-Wall -Wextra -Werror`): **PASS**.
+- Switch ARM64 (`devkitA64 GCC 15.2.0` + `libnx 4.12.0`, `-Wall -Wextra -Werror`):
+  - Automated `nm` check vs `private/p2-lifter-closure-d4/closure_d4_aarch64.o`: **`60 / 60` `iat_*` + `__gate_*` resolved (`0` missing)!**
+  - Linked all **327 lifted functions (`219,349 B` x64)** + **`1,842` PE-initialized globals** + **`60` IATs/helpers** + explicit fail-loud `abort()` boundary traps for the 408 unlifted depth-5 callees into one clean Switch ARM64 ELF (**`0` unresolved symbols**):
+    - `build/win32-compat-d4-full/gx_win32_compat_nx.o`: `38,408 B`, SHA-256 `7012c654c30f9707253f39d334da3158025d98054fa368b33d70cbc22c39a6d5`
+    - `private/p2-lifter-closure-d4/closure-d4-unified-link-only.elf`: `2,445,320 B`
+- Switch untouched (unavailable).
+
 ### Next Step
-- Close the 21 new depth-4 IATs (57 total vs 36 implemented), then link the entire 327-function startup closure + `pe_globals_d4_nx.o` + `gx_win32_compat_nx.o` into a single Switch ARM64 ELF; deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.
+- Expand lifting into depth 5 (closing the 408 boundary `fn_*` callees toward `Launch` / `GuardedMain` / `EngineLoop::Init`) or deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.

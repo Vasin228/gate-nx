@@ -1,5 +1,6 @@
 #include "gx_win32_compat.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -348,6 +349,221 @@ void iat_KERNEL32_dll_SetCriticalSectionSpinCount(gx_gate_cpu *cpu) {
 
 #define GX_TLS_SLOTS 128u
 static _Thread_local uint64_t g_tls_slots[GX_TLS_SLOTS];
+static uint32_t g_tls_next = 0;
+static _Thread_local uint32_t g_last_error = 0;
+static uint32_t g_timer_period_ms = 1u;
+static uint64_t g_console_ctrl_handler = 0;
+static uint16_t g_cwd_utf16[260] = { 's','d','m','c',':','/',0 };
+static const uint16_t g_exe_path_utf16[] = { 's','d','m','c',':','/','s','w','i','t','c','h','/','g','a','t','e','-','n','x','.','n','r','o',0 };
+
+void iat_KERNEL32_dll_TlsAlloc(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    lock_srw_table();
+    if (g_tls_next >= GX_TLS_SLOTS) {
+        unlock_srw_table();
+        g_last_error = 8u; /* ERROR_NOT_ENOUGH_MEMORY */
+        cpu->r[GX_REG_RAX] = 0xFFFFFFFFu;
+        return;
+    }
+    uint32_t slot = g_tls_next++;
+    unlock_srw_table();
+    cpu->r[GX_REG_RAX] = slot;
+}
+
+void iat_KERNEL32_dll_CreateMutexW(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    static uint64_t s_next_mutex_id = UINT64_C(0x50000);
+    lock_srw_table();
+    uint64_t key = s_next_mutex_id++;
+    unlock_srw_table();
+    gx_srw_slot *s = srw_get_or_init(key, true);
+    if (!s) { cpu->r[GX_REG_RAX] = 0u; return; }
+    if (cpu->r[GX_REG_RDX]) { /* bInitialOwner */
+#if defined(__SWITCH__)
+        mutexLock(&s->mtx);
+#else
+        pthread_mutex_lock(&s->mtx);
+#endif
+    }
+    g_last_error = 0u;
+    cpu->r[GX_REG_RAX] = key;
+}
+
+void iat_KERNEL32_dll_ReleaseMutex(gx_gate_cpu *cpu) {
+    if (!cpu || !cpu->r[GX_REG_RCX]) { if (cpu) cpu->r[GX_REG_RAX] = 0u; return; }
+    gx_srw_slot *s = srw_get_or_init(cpu->r[GX_REG_RCX], false);
+    if (!s) { cpu->r[GX_REG_RAX] = 0u; return; }
+#if defined(__SWITCH__)
+    mutexUnlock(&s->mtx);
+#else
+    pthread_mutex_unlock(&s->mtx);
+#endif
+    cpu->r[GX_REG_RAX] = 1u;
+}
+
+void iat_KERNEL32_dll_GetCurrentThread(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    cpu->r[GX_REG_RAX] = UINT64_C(0xFFFFFFFFFFFFFFFE);
+}
+
+void iat_KERNEL32_dll_GetLastError(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    cpu->r[GX_REG_RAX] = g_last_error;
+}
+
+void iat_KERNEL32_dll_GetLocalTime(gx_gate_cpu *cpu) {
+    if (!cpu || !cpu->r[GX_REG_RCX]) return;
+    struct timespec ts;
+    memset(&ts, 0, sizeof(ts));
+    clock_gettime(CLOCK_REALTIME, &ts);
+    struct tm tmv;
+    memset(&tmv, 0, sizeof(tmv));
+    localtime_r(&ts.tv_sec, &tmv);
+    uint16_t st[8];
+    st[0] = (uint16_t)(tmv.tm_year + 1900);
+    st[1] = (uint16_t)(tmv.tm_mon + 1);
+    st[2] = (uint16_t)tmv.tm_wday;
+    st[3] = (uint16_t)tmv.tm_mday;
+    st[4] = (uint16_t)tmv.tm_hour;
+    st[5] = (uint16_t)tmv.tm_min;
+    st[6] = (uint16_t)tmv.tm_sec;
+    st[7] = (uint16_t)(ts.tv_nsec / 1000000L);
+    memcpy((void *)(uintptr_t)cpu->r[GX_REG_RCX], st, sizeof(st));
+}
+
+void iat_KERNEL32_dll_GetCurrentDirectoryW(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint32_t cap = (uint32_t)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu);
+    uint16_t *dst = (uint16_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    size_t len = 0;
+    while (g_cwd_utf16[len]) len++;
+    if (!dst || cap <= len) { cpu->r[GX_REG_RAX] = (uint64_t)(len + 1u); return; }
+    memcpy(dst, g_cwd_utf16, (len + 1u) * sizeof(uint16_t));
+    cpu->r[GX_REG_RAX] = (uint64_t)len;
+}
+
+void iat_KERNEL32_dll_SetCurrentDirectoryW(gx_gate_cpu *cpu) {
+    if (!cpu || !cpu->r[GX_REG_RCX]) { if (cpu) cpu->r[GX_REG_RAX] = 0u; return; }
+    const uint16_t *src = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    size_t len = 0;
+    while (src[len] && len < 259u) { g_cwd_utf16[len] = src[len]; len++; }
+    g_cwd_utf16[len] = 0;
+    cpu->r[GX_REG_RAX] = 1u;
+}
+
+void iat_KERNEL32_dll_GetModuleFileNameW(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint16_t *dst = (uint16_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    uint32_t cap = (uint32_t)(cpu->r[GX_REG_R8] & 0xFFFFFFFFu);
+    if (!dst || cap == 0u) { cpu->r[GX_REG_RAX] = 0u; return; }
+    size_t n = 0;
+    while (g_exe_path_utf16[n] && n + 1u < cap) { dst[n] = g_exe_path_utf16[n]; n++; }
+    dst[n] = 0;
+    cpu->r[GX_REG_RAX] = (uint64_t)n;
+}
+
+void iat_KERNEL32_dll_GetModuleHandleExW(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint64_t name = cpu->r[GX_REG_RDX];
+    uint64_t *out_mod = (uint64_t *)(uintptr_t)cpu->r[GX_REG_R8];
+    if (!out_mod) { cpu->r[GX_REG_RAX] = 0u; return; }
+    if (name == 0u) { *out_mod = g_image_base; cpu->r[GX_REG_RAX] = 1u; return; }
+    *out_mod = 0u;
+    cpu->r[GX_REG_RAX] = 0u;
+}
+
+void iat_KERNEL32_dll_GetConsoleWindow(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    cpu->r[GX_REG_RAX] = 0u;
+}
+
+void iat_KERNEL32_dll_SetConsoleCtrlHandler(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    g_console_ctrl_handler = cpu->r[GX_REG_RCX];
+    cpu->r[GX_REG_RAX] = 1u;
+}
+
+void iat_KERNEL32_dll_SetThreadAffinityMask(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint64_t req = cpu->r[GX_REG_RDX];
+#if defined(__SWITCH__)
+    /* Switch Horizon exposes cores 0..2 for user applications. */
+    uint64_t mask = req & 0x7u;
+    if (!mask) mask = 0x7u;
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, -1, (u32)mask);
+    cpu->r[GX_REG_RAX] = 0x7u;
+#else
+    cpu->r[GX_REG_RAX] = req ? req : 1u;
+#endif
+}
+
+void iat_WINMM_dll_timeBeginPeriod(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    g_timer_period_ms = (uint32_t)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu);
+    cpu->r[GX_REG_RAX] = 0u; /* TIMERR_NOERROR */
+}
+
+void iat_api_ms_win_crt_heap_l1_1_0_dll_malloc(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    void *p = malloc((size_t)cpu->r[GX_REG_RCX]);
+    cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)p;
+}
+
+void iat_api_ms_win_crt_heap_l1_1_0_dll_free(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    free((void *)(uintptr_t)cpu->r[GX_REG_RCX]);
+}
+
+void iat_api_ms_win_crt_stdio_l1_1_0_dll___acrt_iob_func(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint32_t idx = (uint32_t)(cpu->r[GX_REG_RCX] & 0xFFFFFFFFu);
+    FILE *f = (idx == 0u) ? stdin : (idx == 1u) ? stdout : stderr;
+    cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)f;
+}
+
+void iat_api_ms_win_crt_stdio_l1_1_0_dll__fileno(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    FILE *f = (FILE *)(uintptr_t)cpu->r[GX_REG_RCX];
+    if (!f) { cpu->r[GX_REG_RAX] = UINT64_C(0xFFFFFFFFFFFFFFFF); return; }
+#if defined(__SWITCH__)
+    int fd = (f == stdin) ? 0 : (f == stdout) ? 1 : (f == stderr) ? 2 : -1;
+    cpu->r[GX_REG_RAX] = (uint64_t)(int64_t)fd;
+#else
+    cpu->r[GX_REG_RAX] = (uint64_t)(int64_t)fileno(f);
+#endif
+}
+
+void iat_api_ms_win_crt_stdio_l1_1_0_dll__setmode(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    cpu->r[GX_REG_RAX] = 0x4000u; /* _O_TEXT */
+}
+
+void iat_api_ms_win_crt_string_l1_1_0_dll_wcsncmp(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    const uint16_t *a = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    const uint16_t *b = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    size_t n = (size_t)cpu->r[GX_REG_R8];
+    if (!a || !b) { cpu->r[GX_REG_RAX] = 0u; return; }
+    for (size_t i = 0; i < n; i++) {
+        if (a[i] != b[i] || a[i] == 0u) {
+            cpu->r[GX_REG_RAX] = (uint64_t)(int64_t)((int)a[i] - (int)b[i]);
+            return;
+        }
+    }
+    cpu->r[GX_REG_RAX] = 0u;
+}
+
+void iat_api_ms_win_crt_string_l1_1_0_dll_wcsncpy(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint16_t *dst = (uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    const uint16_t *src = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    size_t n = (size_t)cpu->r[GX_REG_R8];
+    if (!dst || !src) { cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)dst; return; }
+    size_t i = 0;
+    for (; i < n && src[i]; i++) dst[i] = src[i];
+    for (; i < n; i++) dst[i] = 0u;
+    cpu->r[GX_REG_RAX] = (uint64_t)(uintptr_t)dst;
+}
 
 void iat_KERNEL32_dll_TlsGetValue(gx_gate_cpu *cpu) {
     if (!cpu) return;
