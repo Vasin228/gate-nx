@@ -1739,6 +1739,17 @@ class FunctionLifter:
             self._store_reg(dst_r, iv, db)
             return False
 
+        if m == M.MOVHLPS:
+            dst_r = ins.op_register(0)
+            dv = self._load_xmm(dst_r)
+            sv = self._load_xmm(ins.op_register(1))
+            s1 = self._new("mhl")
+            ov = self._new("ov")
+            self._emit(f"  {s1} = extractelement <2 x i64> {sv}, i32 1")
+            self._emit(f"  {ov} = insertelement <2 x i64> {dv}, i64 {s1}, i32 0")
+            self._store_xmm(dst_r, ov)
+            return False
+
         if m == M.UNPCKLPD:
             dst_r = ins.op_register(0)
             dv = self._load_xmm(dst_r)
