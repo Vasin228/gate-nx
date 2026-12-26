@@ -86,5 +86,15 @@
   - `build/win32-compat-full/qa-win32-compat-link-only.elf`: `2,531,368 B`
   - Automated `nm` cross-check vs `private/p2-lifter-closure-d2/closure_aarch64.o`: **`31 / 31` `iat_*` + `__gate_*` symbols resolved (`0` missing)!**
 
+## 2026-12-26 — Depth-3 Startup Closure (`104/105` Clean, `29,695 B` x64 → `190,400 B` AArch64) + PE Globals Emitter
+- Added generic `tools/lifter/pe_globals.py` emitting section-backed C global storage (`g_rva_<hex>`) initialized from the user's local PE32+ raw bytes (zero game data in public repo).
+- Extended `tools/lifter/ir_lifter.py` with `movaps`, `movdqa`, `movdqu`, `mulsd`, `addsd`, `movsd`, `movq`, `unpckhpd`, `psrldq`, `ucomiss`, `mul` (128-bit widen), `bts`, `btr`, `rol`/`ror` (`llvm.fshl`/`llvm.fshr`).
+- **Depth-3 startup closure** from `PE entry` (`0x684a950`), `__security_init_cookie` (`0x685409c`), `__scrt_common_main_seh` (`0x684a7dc`), `WinMain` (`0x3ec0b00`):
+  - **`105` complete `.pdata` functions, `29,695 B` original x64 code**
+  - **`104 / 105` clean (`99.0%`), only `1` unsupported instruction across all 29,695 bytes!**
+  - `private/p2-lifter-closure-d3/closure_d3_aarch64.o`: `190,400 B`, SHA-256 `aa13c92a37cda490146931a8987362b61ff47806c57b135cfce14059832c7d89` (`opt -passes=verify,mem2reg,simplifycfg` + `llc -mcpu=cortex-a57 -mattr=+reserve-x18 -relocation-model=pic -O2`)
+  - `private/p2-lifter-closure-d3/pe_globals_d3_nx.o`: `70,696 B`, **`326 / 326` `g_rva_*` globals resolved (`0` missing)**!
+- Re-verified `tools/lifter/test_lifter.py` (**PASS**). Switch untouched (unavailable).
+
 ### Next Step
-- Close the last 1 unsupported instruction in the 46-function startup closure, generate PE-initialized `.data`/`.rdata` backing globals for the 46-function graph, and link a deeper CRT/`WinMain` closure (depth 3+); deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.
+- Close the last 8 remaining depth-3 IATs (36 total vs 28 implemented) and expand to depth 4 toward `Launch` / `GuardedMain` / `EngineLoop::Init`; deploy `gate-nx-cookie-proof-NOT-GAME.nro` when Switch is available.

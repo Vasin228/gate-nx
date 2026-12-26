@@ -1049,7 +1049,7 @@ class FunctionLifter:
                 self._store_xmm(ins.op_register(0), nv)
                 return False
 
-        if m == M.MOVUPS:
+        if m in (M.MOVUPS, M.MOVAPS, M.MOVDQA, M.MOVDQU):
             if ins.op_kind(0) == O.REGISTER and ins.op_kind(1) == O.MEMORY:
                 ptr, _ = self._eff_addr(ins)
                 v = self._new("mu")
@@ -1064,6 +1064,204 @@ class FunctionLifter:
             if ins.op_kind(0) == O.REGISTER and ins.op_kind(1) == O.REGISTER:
                 self._store_xmm(ins.op_register(0), self._load_xmm(ins.op_register(1)))
                 return False
+
+        if m in (M.MULSD, M.ADDSD):
+            dst_r = ins.op_register(0)
+            dv = self._load_xmm(dst_r)
+            dl = self._new("dl")
+            df = self._new("df")
+            self._emit(f"  {dl} = extractelement <2 x i64> {dv}, i32 0")
+            self._emit(f"  {df} = bitcast i64 {dl} to double")
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+                sl = self._new("sl")
+                sf = self._new("sf")
+                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {sf} = bitcast i64 {sl} to double")
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sf = self._new("sf")
+                self._emit(f"  {sf} = load double, ptr {ptr}, align 1")
+            fop = "fmul" if m == M.MULSD else "fadd"
+            pr = self._new("fm")
+            pb = self._new("fb")
+            nv = self._new("nv")
+            self._emit(f"  {pr} = {fop} double {df}, {sf}")
+            self._emit(f"  {pb} = bitcast double {pr} to i64")
+            self._emit(f"  {nv} = insertelement <2 x i64> {dv}, i64 {pb}, i32 0")
+            self._store_xmm(dst_r, nv)
+            return False
+
+        if m == M.MOVSD:
+            if ins.op_kind(0) == O.REGISTER and ins.op_kind(1) == O.MEMORY:
+                ptr, _ = self._eff_addr(ins)
+                v64 = self._new("sd")
+                self._emit(f"  {v64} = load i64, ptr {ptr}, align 1")
+                vec = self._new("sv")
+                self._emit(f"  {vec} = insertelement <2 x i64> zeroinitializer, i64 {v64}, i32 0")
+                self._store_xmm(ins.op_register(0), vec)
+                return False
+            if ins.op_kind(0) == O.MEMORY and ins.op_kind(1) == O.REGISTER:
+                vec = self._load_xmm(ins.op_register(1))
+                lo = self._new("sl")
+                ptr, _ = self._eff_addr(ins)
+                self._emit(f"  {lo} = extractelement <2 x i64> {vec}, i32 0")
+                self._emit(f"  store i64 {lo}, ptr {ptr}, align 1")
+                return False
+            if ins.op_kind(0) == O.REGISTER and ins.op_kind(1) == O.REGISTER:
+                dv = self._load_xmm(ins.op_register(0))
+                sv = self._load_xmm(ins.op_register(1))
+                lo = self._new("sl")
+                nv = self._new("nv")
+                self._emit(f"  {lo} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {nv} = insertelement <2 x i64> {dv}, i64 {lo}, i32 0")
+                self._store_xmm(ins.op_register(0), nv)
+                return False
+
+        if m == M.MOVQ:
+            if ins.op_kind(0) == O.REGISTER and ins.op_register(0) in _GPR_INFO and ins.op_kind(1) == O.REGISTER and ins.op_register(1) in _XMM_INFO:
+                vec = self._load_xmm(ins.op_register(1))
+                lo = self._new("mq")
+                self._emit(f"  {lo} = extractelement <2 x i64> {vec}, i32 0")
+                self._store_reg(ins.op_register(0), lo, 64)
+                return False
+            if ins.op_kind(0) == O.REGISTER and ins.op_register(0) in _XMM_INFO and ins.op_kind(1) == O.REGISTER and ins.op_register(1) in _GPR_INFO:
+                v64, _ = self._load_reg(ins.op_register(1))
+                vec = self._new("mq")
+                self._emit(f"  {vec} = insertelement <2 x i64> zeroinitializer, i64 {v64}, i32 0")
+                self._store_xmm(ins.op_register(0), vec)
+                return False
+            if ins.op_kind(0) == O.REGISTER and ins.op_register(0) in _XMM_INFO and ins.op_kind(1) == O.MEMORY:
+                ptr, _ = self._eff_addr(ins)
+                v64 = self._new("mq")
+                vec = self._new("mv")
+                self._emit(f"  {v64} = load i64, ptr {ptr}, align 1")
+                self._emit(f"  {vec} = insertelement <2 x i64> zeroinitializer, i64 {v64}, i32 0")
+                self._store_xmm(ins.op_register(0), vec)
+                return False
+            if ins.op_kind(0) == O.MEMORY and ins.op_kind(1) == O.REGISTER and ins.op_register(1) in _XMM_INFO:
+                vec = self._load_xmm(ins.op_register(1))
+                lo = self._new("mq")
+                ptr, _ = self._eff_addr(ins)
+                self._emit(f"  {lo} = extractelement <2 x i64> {vec}, i32 0")
+                self._emit(f"  store i64 {lo}, ptr {ptr}, align 1")
+                return False
+
+        if m == M.UNPCKHPD:
+            dst_r = ins.op_register(0)
+            dv = self._load_xmm(dst_r)
+            sv = self._load_xmm(ins.op_register(1)) if ins.op_kind(1) == O.REGISTER else None
+            if sv is None:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("ul")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            sh = self._new("uh")
+            self._emit(f"  {sh} = shufflevector <2 x i64> {dv}, <2 x i64> {sv}, <2 x i32> <i32 1, i32 3>")
+            self._store_xmm(dst_r, sh)
+            return False
+
+        if m == M.PSRLDQ:
+            dst_r = ins.op_register(0)
+            cnt = min(16, int(ins.immediate(1)))
+            dv = self._load_xmm(dst_r)
+            bv = self._new("pb")
+            self._emit(f"  {bv} = bitcast <2 x i64> {dv} to <16 x i8>")
+            mask = ", ".join(f"i32 {i + cnt if i + cnt < 16 else 16}" for i in range(16))
+            sh = self._new("ps")
+            ov = self._new("po")
+            self._emit(f"  {sh} = shufflevector <16 x i8> {bv}, <16 x i8> zeroinitializer, <16 x i32> <{mask}>")
+            self._emit(f"  {ov} = bitcast <16 x i8> {sh} to <2 x i64>")
+            self._store_xmm(dst_r, ov)
+            return False
+
+        if m == M.UCOMISS:
+            dv = self._load_xmm(ins.op_register(0))
+            dl = self._new("dl")
+            d32 = self._new("d32")
+            df = self._new("df")
+            self._emit(f"  {dl} = extractelement <2 x i64> {dv}, i32 0")
+            self._emit(f"  {d32} = trunc i64 {dl} to i32")
+            self._emit(f"  {df} = bitcast i32 {d32} to float")
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+                sl = self._new("sl")
+                s32 = self._new("s32")
+                sf = self._new("sf")
+                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {s32} = trunc i64 {sl} to i32")
+                self._emit(f"  {sf} = bitcast i32 {s32} to float")
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sf = self._new("sf")
+                self._emit(f"  {sf} = load float, ptr {ptr}, align 1")
+            zf = self._new("zf")
+            cf = self._new("cf")
+            self._emit(f"  {zf} = fcmp ueq float {df}, {sf}")
+            self._emit(f"  {cf} = fcmp ult float {df}, {sf}")
+            self._store_flag(1, zf)
+            self._store_flag(2, "false")
+            self._store_flag(3, cf)
+            self._store_flag(4, "false")
+            return False
+
+        if m == M.MUL:
+            bits = self._op_bits(ins, 0)
+            src, _ = self._read_op(ins, 0, bits)
+            acc_r = {8: R.AL, 16: R.AX, 32: R.EAX, 64: R.RAX}[bits]
+            hi_r = {8: R.AH, 16: R.DX, 32: R.EDX, 64: R.RDX}[bits]
+            acc, _ = self._load_reg(acc_r)
+            wbits = bits * 2
+            a_w = self._zext(acc, bits, wbits)
+            b_w = self._zext(src, bits, wbits)
+            prod = self._new("mp")
+            lo = self._new("ml")
+            hi_s = self._new("mhs")
+            hi = self._new("mh")
+            nz = self._new("mcf")
+            self._emit(f"  {prod} = mul i{wbits} {a_w}, {b_w}")
+            self._emit(f"  {lo} = trunc i{wbits} {prod} to i{bits}")
+            self._emit(f"  {hi_s} = lshr i{wbits} {prod}, {bits}")
+            self._emit(f"  {hi} = trunc i{wbits} {hi_s} to i{bits}")
+            self._emit(f"  {nz} = icmp ne i{bits} {hi}, 0")
+            self._store_reg(acc_r, lo, bits)
+            self._store_reg(hi_r, hi, bits)
+            self._store_flag(3, nz)
+            self._store_flag(4, nz)
+            return False
+
+        if m in (M.BTS, M.BTR):
+            bits = self._op_bits(ins, 0)
+            val, _ = self._read_op(ins, 0, bits)
+            bit, _ = self._read_op(ins, 1, bits)
+            bm = self._new("bm")
+            sh = self._new("bsh")
+            cf = self._new("bcf")
+            one = self._new("bon")
+            self._emit(f"  {bm} = and i{bits} {bit}, {bits - 1}")
+            self._emit(f"  {sh} = lshr i{bits} {val}, {bm}")
+            self._emit(f"  {cf} = trunc i{bits} {sh} to i1")
+            self._emit(f"  {one} = shl i{bits} 1, {bm}")
+            self._store_flag(3, cf)
+            if m == M.BTS:
+                nv = self._new("bts")
+                self._emit(f"  {nv} = or i{bits} {val}, {one}")
+            else:
+                mk = self._new("btk")
+                nv = self._new("btr")
+                self._emit(f"  {mk} = xor i{bits} {one}, -1")
+                self._emit(f"  {nv} = and i{bits} {val}, {mk}")
+            self._write_op(ins, 0, nv, bits)
+            return False
+
+        if m in (M.ROL, M.ROR):
+            bits = self._op_bits(ins, 0)
+            val, _ = self._read_op(ins, 0, bits)
+            cnt, _ = self._read_op(ins, 1, bits)
+            fn = "llvm.fshl" if m == M.ROL else "llvm.fshr"
+            r = self._new("rot")
+            self._emit(f"  {r} = call i{bits} @{fn}.i{bits}(i{bits} {val}, i{bits} {val}, i{bits} {cnt})")
+            self._write_op(ins, 0, r, bits)
+            return False
 
         if m == M.CVTSI2SD:
             dst_r = ins.op_register(0)
@@ -1099,6 +1297,10 @@ def build_module_ir(
         "declare void @llvm.trap() noreturn nounwind",
         "declare i32 @llvm.ctlz.i32(i32, i1 immarg) nounwind readnone",
         "declare i64 @llvm.ctlz.i64(i64, i1 immarg) nounwind readnone",
+        "declare i32 @llvm.fshl.i32(i32, i32, i32) nounwind readnone",
+        "declare i64 @llvm.fshl.i64(i64, i64, i64) nounwind readnone",
+        "declare i32 @llvm.fshr.i32(i32, i32, i32) nounwind readnone",
+        "declare i64 @llvm.fshr.i64(i64, i64, i64) nounwind readnone",
         "declare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)",
         "declare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)",
         "declare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)",
