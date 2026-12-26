@@ -1144,3 +1144,44 @@ void iat_USER32_dll_SystemParametersInfoW(gx_gate_cpu *cpu) {
     g_last_error = 120u; /* ERROR_CALL_NOT_IMPLEMENTED */
     cpu->r[GX_REG_RAX] = 0u;
 }
+
+void iat_USER32_dll_EnumDisplayDevicesW(gx_gate_cpu *cpu) {
+    static const uint16_t k_dev[] = { 'G','A','T','E','-','N','X',0 };
+    static const uint16_t k_str[] = { 'S','w','i','t','c','h',' ','d','e','k','o','3','d',0 };
+    if (!cpu) return;
+    uint32_t idx = (uint32_t)(cpu->r[GX_REG_RDX] & 0xFFFFFFFFu);
+    uint8_t *dd = (uint8_t *)(uintptr_t)cpu->r[GX_REG_R8];
+    if (idx != 0u || !dd) { cpu->r[GX_REG_RAX] = 0u; return; }
+    uint32_t cb = 0u;
+    memcpy(&cb, dd, 4u);
+    if (cb < 840u) { cpu->r[GX_REG_RAX] = 0u; return; }
+    memset(dd + 4u, 0, cb - 4u);
+    memcpy(dd + 4u,   k_dev, sizeof(k_dev));
+    memcpy(dd + 68u,  k_str, sizeof(k_str));
+    uint32_t flags = 0x00000005u; /* ATTACHED_TO_DESKTOP | PRIMARY_DEVICE */
+    memcpy(dd + 324u, &flags, 4u);
+    cpu->r[GX_REG_RAX] = 1u;
+}
+
+void iat_api_ms_win_crt_convert_l1_1_0_dll_wcstod(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    const uint16_t *wsrc = (const uint16_t *)(uintptr_t)cpu->r[GX_REG_RCX];
+    uint64_t *endptr = (uint64_t *)(uintptr_t)cpu->r[GX_REG_RDX];
+    char buf[256] = {0};
+    gx_utf16_to_ascii(wsrc, buf, sizeof(buf));
+    char *end = NULL;
+    double v = strtod(buf, &end);
+    if (endptr && wsrc) {
+        size_t consumed = end ? (size_t)(end - buf) : 0u;
+        *endptr = (uint64_t)(uintptr_t)(wsrc + consumed);
+    }
+    uint64_t bits = 0u;
+    memcpy(&bits, &v, sizeof(bits));
+    cpu->xmm[0][0] = bits;
+}
+
+void iat_api_ms_win_crt_string_l1_1_0_dll_iswdigit(gx_gate_cpu *cpu) {
+    if (!cpu) return;
+    uint16_t c = (uint16_t)(cpu->r[GX_REG_RCX] & 0xFFFFu);
+    cpu->r[GX_REG_RAX] = (c >= '0' && c <= '9') ? 1u : 0u;
+}

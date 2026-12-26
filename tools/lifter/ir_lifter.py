@@ -1698,6 +1698,66 @@ class FunctionLifter:
             self._emit("  fence release")
             return False
 
+        if m in (M.PREFETCHT0, M.PREFETCHW):
+            return False
+
+        if m == M.CVTPS2PD:
+            dst_r = ins.op_register(0)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("vl")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            f4 = self._new("f4")
+            f2 = self._new("f2")
+            d2 = self._new("d2")
+            ov = self._new("ov")
+            self._emit(f"  {f4} = bitcast <2 x i64> {sv} to <4 x float>")
+            self._emit(f"  {f2} = shufflevector <4 x float> {f4}, <4 x float> poison, <2 x i32> <i32 0, i32 1>")
+            self._emit(f"  {d2} = fpext <2 x float> {f2} to <2 x double>")
+            self._emit(f"  {ov} = bitcast <2 x double> {d2} to <2 x i64>")
+            self._store_xmm(dst_r, ov)
+            return False
+
+        if m == M.CVTTSD2SI:
+            dst_r = ins.op_register(0)
+            db = self._op_bits(ins, 0)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+                sl = self._new("sl")
+                sd = self._new("sd")
+                self._emit(f"  {sl} = extractelement <2 x i64> {sv}, i32 0")
+                self._emit(f"  {sd} = bitcast i64 {sl} to double")
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sd = self._new("sd")
+                self._emit(f"  {sd} = load double, ptr {ptr}, align 1")
+            iv = self._new("iv")
+            self._emit(f"  {iv} = fptosi double {sd} to i{db}")
+            self._store_reg(dst_r, iv, db)
+            return False
+
+        if m == M.UNPCKLPD:
+            dst_r = ins.op_register(0)
+            dv = self._load_xmm(dst_r)
+            if ins.op_kind(1) == O.REGISTER:
+                sv = self._load_xmm(ins.op_register(1))
+            else:
+                ptr, _ = self._eff_addr(ins)
+                sv = self._new("vl")
+                self._emit(f"  {sv} = load <2 x i64>, ptr {ptr}, align 1")
+            d0 = self._new("u0")
+            s0 = self._new("u1")
+            t0 = self._new("ut0")
+            ov = self._new("ov")
+            self._emit(f"  {d0} = extractelement <2 x i64> {dv}, i32 0")
+            self._emit(f"  {s0} = extractelement <2 x i64> {sv}, i32 0")
+            self._emit(f"  {t0} = insertelement <2 x i64> poison, i64 {d0}, i32 0")
+            self._emit(f"  {ov} = insertelement <2 x i64> {t0}, i64 {s0}, i32 1")
+            self._store_xmm(dst_r, ov)
+            return False
+
         if m == M.STOSB and ins.has_rep_prefix:
             dst_v, _ = self._load_reg(R.RDI)
             al_v, _ = self._load_reg(R.AL)
