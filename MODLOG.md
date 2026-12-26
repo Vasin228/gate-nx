@@ -48,5 +48,22 @@
 - **Visual PASS**: warm orange front triangle (`z=0.25`) cleanly occluding cyan rear triangle (`z=0.65`) with crisp `16x24 RGBA8` checker/gradient texture via `ZF32` depth test/write; 60 Hz (`GPU 13% @ 461 MHz`, `CPU 14% @ 816 MHz`, `38 C`).
 - **Clean Lifecycle Exit PASS**: automatically retired `libgx_renderer.a`, `gx_audio_nx`, and `gx_input_nx` after 180 frames back to `hbmenu` (`pid 145`) with zero new Atmosphère crash reports (latest remains `01798160335_010021c000b6a000.log` from `2026-12-25 00:58:55Z`).
 
+## 2026-12-26 — Generic Whole-Function AMD64→LLVM IR Lifter + `platform/win32_compat`
+
+### What Was Built (public, zero game code/assets)
+- `tools/lifter/ir_lifter.py`: generic whole-function AMD64 → LLVM IR lifter (`iced_x86` frontend, explicit `GateCpu` struct ABI with 16 GPRs + `ZF/SF/CF/OF`, multi-block CFG, stack frames `push`/`pop`/`rbp`/`rsp`, integer ALU, shifts, `imul`, `cmp`/`test`/`jcc`/`cmovcc`/`setcc`, `cdq`/`cqo`/`cdqe`, direct calls, tail jumps, RIP-relative globals, and Win64 IAT call thunks).
+- `tools/lifter/test_lifter.py`: end-to-end host verification compiling synthetic multi-block AMD64 functions through `opt` + `clang -O2` and executing them live — **PASS**.
+- `tools/lifter/lift_startup.py`: generic PE32+ `.pdata` function lifter CLI compiling via `opt` + `llc` (`-mcpu=cortex-a57 -mattr=+reserve-x18 -relocation-model=pic` for `aarch64*`, host flags for x86_64).
+- `platform/win32_compat/`: real, zero-stub Win32 startup runtime for Switch (`libnx` / Horizon OS) and host (POSIX): `GetSystemTimeAsFileTime`, `GetCurrentThreadId`, `GetCurrentProcessId`, `QueryPerformanceCounter`, `QueryPerformanceFrequency`, `Sleep` + `GateCpu` IAT thunks. Verified on host (normal + ASan/UBSan **PASS**: `ft=134427583611738976`, monotonic QPC across `Sleep(15ms)`).
+
+### Private Verification Against Pinned PE (gitignored `private/`, Switch NOT touched)
+- Lifted `fn_684a950` (`PE entry`, 18 B, `0` unsupported) and `fn_685409c` (`__security_init_cookie`, 172 B, `0` unsupported, 4 IAT imports, 2 `.data` globals).
+- Also lifted `fn_684a7dc` (`__scrt_common_main_seh`, 369 B, 19 direct calls, 6 data RVAs; 1 indirect CFG dispatch call at `0x684a899` flagged as unsupported — `5,400 B` AArch64 object).
+- **Live Host Execution of Real Lifted `fn_685409c`**: **PASS** (`cookie = 0x000095c20331c9e9`, `complement = 0xffff6a3dfcce3616`, exact `~cookie`, 48-bit masked, non-sentinel).
+- **ARM64 Link & NRO Proof** (`devkitA64 GCC 15.2.0`, `libnx 4.12.0`, `0` unresolved symbols):
+  - `private/p2-lifter-cookie/lifted_aarch64.o`: `2,080 B`, SHA-256 `c7ebfa2a68cb40c5d31cea62345493362827813864d88546fbd7e68b7f880b7a`
+  - `private/p2-lifter-cookie/nx-verify/cookie-startup.elf`: `2,937,344 B`, SHA-256 `de86e5c2d4bc01f5d12a371d7ffada61a727f5e59e08a76946b7ba1bf875aafb`
+  - `private/p2-lifter-cookie/nx-verify/gate-nx-cookie-proof-NOT-GAME.nro`: `208,952 B`, SHA-256 `918e8ca7d76990a5eabebfedece3c9b01fd86bf0e9df73ce32f716286acf02e2` (not yet deployed — Switch busy).
+
 ### Next Step
-- Commit and optionally push verified build-order fix + `--package-nro` + hardware docs to `Vasin228/gate-nx`, then advance the native port core: P2 static compiler / engine-startup dependency closure using `D:\Anti\GATE-nx-native-P1-20261224\private`.
+- Run `gate-nx-cookie-proof-NOT-GAME.nro` on Switch when free; add CFG indirect-dispatch thunk (`__guard_dispatch_icall_fptr`) to `ir_lifter.py` and lift the 19 direct callees of `fn_684a7dc` (`__scrt_common_main_seh`) toward `WinMain` (`0x3ec0b00`).
